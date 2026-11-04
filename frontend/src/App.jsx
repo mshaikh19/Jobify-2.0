@@ -58,10 +58,30 @@ export default function App() {
       if (role === 'employer') {
         // Fetch employer's own job postings
         const jobsRes = await jobsAPI.myPostings();
-        setJobs(jobsRes.data || []);
+        const employerJobs = jobsRes.data || [];
 
-        // Fetch applications for employer's jobs
-        const employerJobIds = (jobsRes.data || []).map(j => j.id);
+        // Compute live applicant counts per job from applications
+        const employerJobIds = employerJobs.map(j => j.id);
+        const applicantCounts = {};
+        for (const jobId of employerJobIds) {
+          try {
+            const appsRes = await applicationsAPI.byJob(jobId);
+            applicantCounts[jobId] = (appsRes.data || []).length;
+          } catch (e) {
+            console.warn(`Failed to fetch applications for job ${jobId}`, e);
+            applicantCounts[jobId] = 0;
+          }
+        }
+
+        // Attach dynamic applicant counts to each job object
+        const jobsWithCounts = employerJobs.map(j => ({
+          ...j,
+          applicant_count: applicantCounts[j.id] ?? 0,
+        }));
+
+        setJobs(jobsWithCounts);
+
+        // Flat list of all applications for the ATS pipeline / dashboard
         const allApps = [];
         for (const jobId of employerJobIds) {
           try {
@@ -185,8 +205,10 @@ export default function App() {
   const handleJobCreated = async (jobData) => {
     try {
       setLoading(true);
-      const requirements = jobData.requirements
-        ? jobData.requirements.split('\n').filter(r => r.trim().length > 0)
+      const requirements = Array.isArray(jobData.requirements)
+        ? jobData.requirements.filter(r => String(r).trim().length > 0)
+        : jobData.requirements
+          ? String(jobData.requirements).split('\n').filter(r => r.trim().length > 0)
         : [];
 
       const response = await jobsAPI.create({
@@ -405,6 +427,7 @@ export default function App() {
 
         {activeTab === 'talent_pool' && (
           <TalentPoolPage
+            jobs={jobs}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}

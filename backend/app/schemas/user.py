@@ -15,6 +15,7 @@ class UserRegister(BaseModel):
     role: UserRole = UserRole.JOB_SEEKER
     company_name: Optional[str] = None
     phone: Optional[str] = None
+    skills: Optional[List[str]] = None
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -35,6 +36,13 @@ class UserResponse(BaseModel):
     bio: Optional[str] = None
     skills: Optional[List[str]] = []
     created_at: datetime
+
+
+class TalentMatchResponse(UserResponse):
+    """A job seeker returned by the talent matcher with match metadata."""
+    score: float
+    matched_skills: List[str] = []
+    matched_requirements: List[str] = []
 
 class UserProfileUpdate(BaseModel):
     full_name: Optional[str] = None

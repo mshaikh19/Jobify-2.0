@@ -87,7 +87,7 @@ export default function EmployerJobsPage({ jobs, onToggleJobStatus, onOpenPostJo
                       onClick={() => onNavigate('ats_pipeline')}
                       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-on-secondary-container font-bold hover:bg-secondary-container/30 transition-colors"
                     >
-                      <span>{job.applicant_count || 18} Applicants</span>
+                      <span>{job.applicant_count ?? 0} Applicants</span>
                       <span className="material-symbols-outlined text-sm">open_in_new</span>
                     </button>
                   </td>

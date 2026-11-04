@@ -68,6 +68,11 @@ export const usersAPI = {
   seekers: () => api.get('/api/v1/auth/seekers'),
 };
 
+export const talentAPI = {
+  matchForJob: (jobId, params = {}) =>
+    api.get(`/api/v1/talent/match/${jobId}`, { params }),
+};
+
 export const messagesAPI = {
   getConversations: () => api.get('/api/v1/messages/conversations'),
   createConversation: (data) => api.post('/api/v1/messages/conversations', data),
