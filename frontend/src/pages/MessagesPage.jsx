@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { io } from "socket.io-client";
 import { messagesAPI } from "../services/api";
+import { useToast } from "../context/ToastContext";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
@@ -10,6 +11,7 @@ export default function MessagesPage({
   onNavigate,
   user,
 }) {
+  const { showError } = useToast();
   const token = localStorage.getItem("jobify_token");
   const currentUser =
     user ||
@@ -53,7 +55,7 @@ export default function MessagesPage({
       fetchConversations();
     });
     newSocket.on("error", (err) => {
-      console.error("Socket error:", err);
+      showError("Socket connection error: " + (err.message || "Unable to connect to messaging server"));
       setError(err.message || "Socket connection error");
     });
     setSocket(newSocket);
@@ -73,7 +75,7 @@ export default function MessagesPage({
       const unreadRes = await messagesAPI.getTotalUnread();
       setUnreadTotal(unreadRes.data?.total_unread || 0);
     } catch (err) {
-      console.error("Failed to fetch conversations:", err);
+      showError("Failed to load conversations. Please check your connection and try again.");
       setError("Failed to load conversations");
     } finally {
       setLoading(false);
@@ -86,7 +88,7 @@ export default function MessagesPage({
       setMessages(res.data || []);
       setTimeout(scrollToBottom, 100);
     } catch (err) {
-      console.error("Failed to fetch messages:", err);
+      showError("Failed to load messages for this conversation.");
     }
   };
 
@@ -122,7 +124,7 @@ export default function MessagesPage({
     socket.emit("send_message", messageData);
     messagesAPI
       .sendMessage(activeConversation.id, messageData)
-      .catch((err) => console.error("Failed to persist:", err));
+      .catch((err) => showError("Failed to send message. Please try again."));
     setInputText("");
   };
 

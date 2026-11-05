@@ -261,9 +261,15 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <img
-                      src={job.logo}
+                      src={
+                        job.logo ||
+                        `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                      }
                       alt={job.company_name}
-                      className="w-12 h-12 rounded-xl object-cover ring-1 ring-surface-container-high"
+                      onError={(e) => {
+                        e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                      }}
+                      className="w-12 h-12 rounded-xl object-contain ring-1 ring-surface-container-high bg-surface-container-low"
                     />
                     <span className="px-3 py-1 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold uppercase tracking-wide">
                       {job.job_type}

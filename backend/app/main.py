@@ -17,6 +17,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.uploads import router as uploads_router
 from app.api.v1.messages import router as messages_router
 from app.api.v1.talent import router as talent_router
+from app.api.v1.salary import router as salary_router
 from app.sockets.message_socket import socket_app
 
 logger = logging.getLogger("jobify")
@@ -84,6 +85,7 @@ app.include_router(applications_router, prefix="/api/v1")
 app.include_router(saved_jobs_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(talent_router, prefix="/api/v1")
+app.include_router(salary_router, prefix="/api/v1")
 app.include_router(uploads_router, prefix="/api/v1")
 app.include_router(messages_router, prefix="/api/v1")
 

@@ -3,45 +3,80 @@ import React, { useState } from 'react';
 export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
   const [formData, setFormData] = useState({
     title: '',
-    company_name: 'Vercel Architecture Labs',
-    location: 'Remote (US/EU)',
+    company_name: '',
+    location: '',
     job_type: 'Full-Time',
     category: 'Engineering & Tech',
-    salary_range: '$180,000 - $240,000 + Equity',
+    salary_range: '',
     description: '',
-    requirements: 'Production experience with Go, Rust, or TypeScript\nDeep understanding of distributed consensus & caching\nTrack record of shipping mission-critical systems'
+    requirements: '',
   });
 
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.title || formData.title.trim().length < 3) {
+      newErrors.title = 'Job title must be at least 3 characters.';
+    }
+    if (!formData.company_name || formData.company_name.trim().length === 0) {
+      newErrors.company_name = 'Company name is required.';
+    }
+    if (!formData.location || formData.location.trim().length === 0) {
+      newErrors.location = 'Location is required.';
+    }
+    if (!formData.description || formData.description.trim().length < 10) {
+      newErrors.description = 'Job description must be at least 10 characters.';
+    }
+    if (!formData.requirements || formData.requirements.trim().length === 0) {
+      newErrors.requirements = 'At least one core requirement is required.';
+    }
+    return newErrors;
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    const validationErrors = validate();
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      return;
+    }
+    setErrors({});
     setLoading(true);
-    setTimeout(() => {
+
+    try {
+      const requirements = formData.requirements
+        .split('\n')
+        .filter(r => r.trim().length > 0);
+
       const newJob = {
-        id: `job-${Date.now()}`,
-        title: formData.title,
-        company_name: formData.company_name,
-        location: formData.location,
+        title: formData.title.trim(),
+        company_name: formData.company_name.trim(),
+        location: formData.location.trim(),
         job_type: formData.job_type,
         category: formData.category,
-        salary_range: formData.salary_range,
-        description: formData.description || 'Join our executive team driving high-impact technical initiatives.',
-        requirements: formData.requirements.split('\n').filter(r => r.trim().length > 0),
+        salary_range: formData.salary_range.trim() || undefined,
+        description: formData.description.trim(),
+        requirements,
         employer_id: 'emp-current',
         status: 'active',
         applicant_count: 0,
         created_at: new Date().toISOString(),
         tags: [formData.category, formData.job_type],
-        logo: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=120&auto=format&fit=crop&q=80'
+        logo:
+          `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(formData.company_name || 'company')}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`,
       };
 
       onJobCreated(newJob);
       setLoading(false);
       onClose();
-    }, 600);
+    } catch (err) {
+      setLoading(false);
+      console.error('Job posting failed:', err);
+    }
   };
 
   return (
@@ -54,7 +89,7 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-secondary-container text-xs font-bold uppercase tracking-wider mb-1">
               <span className="material-symbols-outlined text-sm">business_center</span> Recruiter Job Publishing
             </div>
-            <h2 className="font-headline-md text-xl font-bold text-on-primary">Publish New Circular</h2>
+            <h2 className="font-headline-md text-xl font-bold text-on-primary">Publish New Job Circular</h2>
             <p className="text-on-primary-container text-xs mt-0.5">Aligned with FastAPI <code>JobCreate</code> schema</p>
           </div>
           <button 
@@ -78,8 +113,11 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
                 placeholder="e.g. Lead Core Infrastructure Architect"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                className="w-full px-3.5 py-2 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none ${errors.title ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high'} ${errors.title ? 'mb-2' : 'mb-0'}`}
               />
+              {errors.title && (
+                <p className="mb-3 text-[10px] text-rose-600 font-bold transition-all duration-200">{errors.title}</p>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
@@ -90,15 +128,18 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
                 required
                 value={formData.company_name}
                 onChange={(e) => setFormData({ ...formData, company_name: e.target.value })}
-                className="w-full px-3.5 py-2 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none ${errors.company_name ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high'} ${errors.company_name ? 'mb-2' : 'mb-0'}`}
               />
+              {errors.company_name && (
+                <p className="mb-3 text-[10px] text-rose-600 font-bold transition-all duration-200">{errors.company_name}</p>
+              )}
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                Discipline / Category
+                Discipline / Category *
               </label>
               <select
                 value={formData.category}
@@ -116,7 +157,7 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                Job Type
+                Job Type *
               </label>
               <select
                 value={formData.job_type}
@@ -133,14 +174,17 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                Location
+                Location *
               </label>
               <input
                 type="text"
                 value={formData.location}
                 onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                className="w-full px-3.5 py-2 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none ${errors.location ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high'}`}
               />
+              {errors.location && (
+                <p className="mt-1 text-[10px] text-rose-600 font-bold">{errors.location}</p>
+              )}
             </div>
           </div>
 
@@ -159,27 +203,34 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-              Role Overview & Mission
+              Role Overview & Mission *
             </label>
             <textarea
               rows={3}
               placeholder="Describe the high-impact challenges, team structure, and strategic deliverables..."
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="w-full px-3.5 py-2 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+              className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none ${errors.description ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high'}`}
             />
+            {errors.description && (
+              <p className="mt-1 text-[10px] text-rose-600 font-bold">{errors.description}</p>
+            )}
           </div>
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-              Core Requirements (One per line)
+              Core Requirements (One per line) *
             </label>
             <textarea
-              rows={3}
+              rows={4}
+              placeholder="e.g. Production experience with Go, Rust, or TypeScript\nDeep understanding of distributed consensus & caching\nTrack record of shipping mission-critical systems"
               value={formData.requirements}
               onChange={(e) => setFormData({ ...formData, requirements: e.target.value })}
-              className="w-full px-3.5 py-2 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none font-mono text-xs"
+              className={`w-full px-3.5 py-2 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none font-mono text-xs ${errors.requirements ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high'}`}
             />
+            {errors.requirements && (
+              <p className="mt-1 text-[10px] text-rose-600 font-bold">{errors.requirements}</p>
+            )}
           </div>
 
           {/* Footer CTAs */}
@@ -187,7 +238,7 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 rounded-full font-label-md text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+              className="px-5 py-2.5 rounded-full font-label-md text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
             >
               Cancel
             </button>

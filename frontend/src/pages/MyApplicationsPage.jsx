@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useToast } from '../context/ToastContext';
 
 export default function MyApplicationsPage({ 
   applications, 
@@ -6,6 +7,7 @@ export default function MyApplicationsPage({
   onWithdrawApplication, 
   onOpenMessage 
 }) {
+  const { showSuccess } = useToast();
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMeetingApp, setActiveMeetingApp] = useState(null);
@@ -424,7 +426,7 @@ export default function MyApplicationsPage({
               </button>
               <button 
                 onClick={() => {
-                  alert("Launching secure executive video session via Google Meet / Zoom bridge...");
+                  showSuccess('Launching secure executive video session via Google Meet / Zoom bridge...');
                   setActiveMeetingApp(null);
                 }} 
                 className="px-6 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold shadow-sm"
@@ -495,7 +497,7 @@ export default function MyApplicationsPage({
               </button>
               <button 
                 onClick={() => {
-                  alert("Congratulations! Offer acceptance acknowledged. Formal DocuSign paperwork has been queued.");
+                  showSuccess('Congratulations! Offer acceptance acknowledged. Formal DocuSign paperwork has been queued.');
                   setActiveOfferApp(null);
                 }} 
                 className="px-6 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold shadow-sm"

@@ -328,9 +328,15 @@ export default function ExploreJobsPage({
                     {/* Role Title & Details */}
                     <div className="flex items-start gap-4">
                       <img
-                        src={job.logo}
+                        src={
+                          job.logo ||
+                          `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                        }
                         alt={job.company_name}
-                        className="w-13 h-13 rounded-xl object-cover ring-1 ring-surface-container-high shrink-0"
+                        onError={(e) => {
+                          e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                        }}
+                        className="w-13 h-13 rounded-xl object-contain ring-1 ring-surface-container-high shrink-0 bg-surface-container-low"
                       />
                       <div>
                         <div className="flex items-center gap-2 flex-wrap mb-1">
@@ -450,9 +456,15 @@ export default function ExploreJobsPage({
             <div className="bg-primary-container p-6 text-on-primary flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
                 <img
-                  src={selectedJob.logo}
+                  src={
+                    selectedJob.logo ||
+                    `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(selectedJob.company_name || selectedJob.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                  }
                   alt={selectedJob.company_name}
-                  className="w-12 h-12 rounded-xl object-cover ring-2 ring-secondary-container"
+                  onError={(e) => {
+                    e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(selectedJob.company_name || selectedJob.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                  }}
+                  className="w-12 h-12 rounded-xl object-contain ring-2 ring-secondary-container bg-surface-container-low"
                 />
                 <div>
                   <h2 className="font-headline-md text-lg font-bold text-on-primary">

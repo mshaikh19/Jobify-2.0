@@ -182,9 +182,15 @@ export default function Navbar({
                 <span className="text-[10px] text-on-surface-variant font-medium capitalize">{user.role.replace('_', ' ')}</span>
               </div>
               <img
-                src={user.resume_url || (user.role === 'job_seeker' ? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80' : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80')}
+                src={
+                  user.avatar_url ||
+                  `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.email || user.full_name || 'user')}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                }
                 alt="Profile"
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/10 cursor-pointer"
+                onError={(e) => {
+                  e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.full_name?.[0] || 'U')}${encodeURIComponent(user.full_name?.split(' ').pop()?.[0] || '')}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                }}
+                className="w-8 h-8 rounded-full object-contain ring-2 ring-primary/10 cursor-pointer bg-surface-container-low"
               />
               <button
                 onClick={onLogout}

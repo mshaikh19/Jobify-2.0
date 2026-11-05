@@ -4,6 +4,7 @@ import JobApplyModal from './components/JobApplyModal';
 import PostJobModal from './components/PostJobModal';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
+import OnboardingPage from './pages/Onboarding/OnboardingPage';
 import ExploreJobsPage from './pages/ExploreJobsPage';
 import MyApplicationsPage from './pages/MyApplicationsPage';
 import MessagesPage from './pages/MessagesPage';
@@ -14,6 +15,7 @@ import EmployerDashboardPage from './pages/EmployerDashboardPage';
 import EmployerJobsPage from './pages/EmployerJobsPage';
 import AtsPipelinePage from './pages/AtsPipelinePage';
 import TalentPoolPage from './pages/TalentPoolPage';
+import { ToastProvider } from './context/ToastContext';
 import { authAPI, jobsAPI, applicationsAPI, savedJobsAPI } from './services/api';
 
 export default function App() {
@@ -136,13 +138,7 @@ export default function App() {
   const handleApplySuccess = async (newApp) => {
     try {
       setLoading(true);
-      const response = await applicationsAPI.create({
-        job_id: newApp.job_id,
-        resume_url: newApp.resume_url,
-        cover_letter: newApp.cover_letter,
-      });
-      const newAppData = response.data;
-      setApplications([newAppData, ...applications]);
+      setApplications([newApp, ...applications]);
       showToast(`Application successfully submitted to ${newApp.company_name}!`);
       if (currentRole === 'job_seeker') {
         const savedRes = await savedJobsAPI.list();
@@ -269,6 +265,13 @@ export default function App() {
     setUser(userData);
     setIsAuthenticated(true);
     setRole(userData.role);
+
+    // If signup, redirect to onboarding to complete profile details
+    if (userData.redirectToOnboarding) {
+      setActiveTab('onboarding');
+      return;
+    }
+
     showToast(`Welcome ${userData.full_name}!`);
     fetchDashboardData(userData.role);
     setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
@@ -288,19 +291,12 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-on-surface font-body-md selection:bg-secondary-container selection:text-on-secondary-fixed">
-      
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-primary text-secondary-container shadow-2xl border border-secondary-container/20 text-xs font-bold animate-bounce">
-          <span className="material-symbols-outlined text-lg">check_circle</span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Global Navigation Bar */}
-      <Navbar
-        currentRole={currentRole}
+    <ToastProvider>
+      <div className="min-h-screen bg-background text-on-surface font-body-md selection:bg-secondary-container selection:text-on-secondary-fixed">
+        
+        {/* Global Navigation Bar */}
+        <Navbar
+          currentRole={currentRole}
         setRole={(role) => {
           setRole(role);
           if (role === 'employer' && (activeTab === 'candidate_dashboard' || activeTab === 'my_applications' || activeTab === 'saved_jobs')) {
@@ -398,6 +394,19 @@ export default function App() {
           />
         )}
 
+        {/* Onboarding Page */}
+        {activeTab === 'onboarding' && (
+          <OnboardingPage
+            onComplete={(userData) => {
+              setUser(userData);
+              showToast('Profile onboarding complete!');
+              fetchDashboardData(userData.role);
+              setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
+            }}
+            user={user}
+          />
+        )}
+
         {/* Employer Side Pages */}
         {activeTab === 'employer_dashboard' && (
           <EmployerDashboardPage
@@ -447,6 +456,7 @@ export default function App() {
         onJobCreated={handleJobCreated}
       />
 
-    </div>
+      </div>
+    </ToastProvider>
   );
 }

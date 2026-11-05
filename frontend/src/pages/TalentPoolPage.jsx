@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { talentAPI, usersAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export default function TalentPoolPage({ jobs = [], onNavigate }) {
+  const { showError } = useToast();
   const [candidates, setCandidates] = useState([]);
   const [selectedJobId, setSelectedJobId] = useState(null);
   const [search, setSearch] = useState('');
@@ -9,7 +11,7 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    usersAPI.seekers().then(res => setCandidates(res.data || [])).catch(() => setCandidates([]));
+    usersAPI.seekers().then(res => setCandidates(res.data || [])).catch(err => { showError('Failed to load talent pool. Please try again.'); setCandidates([]); });
   }, []);
 
   const rankedCandidates = candidates.filter(c => {
@@ -29,9 +31,9 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
     setLoading(true);
     talentAPI.matchForJob(selectedJobId, { top_k: 20, min_score: 0 })
       .then(res => setCandidates(res.data || []))
-      .catch(() => setCandidates([]))
+      .catch(err => { showError('Failed to find matching candidates. Please try again.'); setCandidates([]); })
       .finally(() => setLoading(false));
-  }, [selectedJobId]);
+  }, [selectedJobId, showError]);
 
   const handleInvite = (id) => {
     if (invitedIds.includes(id)) return;
@@ -161,9 +163,16 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
                     <div className="flex items-start justify-between gap-3 mb-3">
                       <div className="flex items-center gap-3.5">
                          <img
-                          src={cand.avatar || 'https://via.placeholder.com/48'}
+                          src={
+                            cand.avatar_url ||
+                            `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cand.email || cand.full_name || cand.candidate_id)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                          }
                           alt={cand.full_name || cand.name}
-                          className="w-12 h-12 rounded-xl object-cover ring-2 ring-primary/10 shrink-0"
+                          onError={(e) => {
+                            const name = cand.full_name || cand.name || 'User';
+                            e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name[0] || 'U')}${encodeURIComponent(name.split(' ').pop()?.[0] || '')}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                          }}
+                          className="w-12 h-12 rounded-xl object-contain ring-2 ring-primary/10 shrink-0 bg-surface-container-low"
                         />
                         <div>
                           <h3 className="font-headline-sm text-base font-bold text-primary">{cand.full_name || cand.name}</h3>

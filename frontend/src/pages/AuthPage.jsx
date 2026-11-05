@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import api from '../services/api';
+import api, { uploadsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export default function AuthPage({ onLoginSuccess }) {
+  const { showError, showSuccess } = useToast();
   const [authMode, setAuthMode] = useState('signin'); // 'signin' | 'signup'
   const [role, setRole] = useState('job_seeker'); // 'job_seeker' | 'employer'
   const [email, setEmail] = useState('annie.chen@example.com');
@@ -10,6 +12,7 @@ export default function AuthPage({ onLoginSuccess }) {
   const [companyName, setCompanyName] = useState('Vercel Architecture Labs');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [avatarFile, setAvatarFile] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,8 +20,10 @@ export default function AuthPage({ onLoginSuccess }) {
     setMessage('');
 
     try {
+      let authResponse;
+
       if (authMode === 'signup') {
-        await api.post('/api/v1/auth/register', {
+        authResponse = await api.post('/api/v1/auth/register', {
           email,
           password,
           full_name: fullName,
@@ -26,33 +31,48 @@ export default function AuthPage({ onLoginSuccess }) {
           company_name: role === 'employer' ? companyName : undefined,
           phone: undefined,
         });
+
+        // Upload avatar if a file was selected during signup
+        if (avatarFile) {
+          try {
+            const avatarRes = await uploadsAPI.uploadAvatar(avatarFile);
+            // Update stored user data with the avatar URL
+            const updatedUser = { ...authResponse.data.user, avatar_url: avatarRes.data.avatar_url };
+            localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
+            authResponse.data.user = updatedUser;
+          } catch (avatarErr) {
+            console.warn('Avatar upload failed, continuing without avatar:', avatarErr);
+          }
+        }
+      } else {
+        authResponse = await api.post('/api/v1/auth/json-login', {
+          email,
+          password,
+        });
       }
 
-      const response = await api.post('/api/v1/auth/json-login', {
-        email,
-        password,
-      });
+      const data = authResponse.data;
+      const token = data.access_token;
+      const userData = data.user;
 
-      const token = response.data.access_token;
       localStorage.setItem('jobify_token', token);
+      localStorage.setItem('jobify_user', JSON.stringify(userData));
 
-      const meRes = await api.get('/api/v1/auth/me');
-      const userData = meRes.data;
-      localStorage.setItem('jobify_user', JSON.stringify({ ...userData, id: userData.id || userData._id }));
-
-      setMessage(`Successfully authenticated as ${role === 'job_seeker' ? 'Candidate' : 'Employer'}!`);
+      showSuccess(`Account created successfully! Let's complete your profile.`);
 
       setTimeout(() => {
+        // Redirect to onboarding page to complete profile details
         onLoginSuccess({
           email: userData.email || email,
-          full_name: userData.full_name || (role === 'job_seeker' ? fullName : 'Talent Director'),
+          full_name: userData.full_name || fullName,
           role: userData.role || role,
           company_name: userData.company_name || (role === 'employer' ? companyName : null),
+          redirectToOnboarding: true,
         });
       }, 700);
     } catch (error) {
       const errorMsg = error.response?.data?.detail || 'Authentication failed';
-      setMessage(errorMsg);
+      showError(errorMsg);
       console.error('Auth error:', error);
     } finally {
       setLoading(false);
@@ -63,8 +83,8 @@ export default function AuthPage({ onLoginSuccess }) {
     <div className="w-full h-screen overflow-hidden flex items-center justify-center bg-background px-4">
       <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden shadow-[0_24px_50px_-12px_rgba(20,48,34,0.14)] bg-surface-container-lowest border border-surface-container-high/60">
         
-        {/* LEFT BRANDING / TRUST PANEL (5 Cols) matching Stitch */}
-        <div className="lg:col-span-5 bg-primary-container text-on-primary p-8 md:p-12 relative flex flex-col justify-between overflow-hidden">
+        {/* LEFT BRANDING / TRUST PANEL (5 Cols) matching Stitch — hidden on smaller devices */}
+        <div className="hidden lg:flex lg:col-span-5 bg-primary-container text-on-primary p-8 md:p-12 relative flex flex-col justify-between overflow-hidden">
           <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-secondary-container/10 blur-3xl pointer-events-none"></div>
           <div className="absolute bottom-0 right-0 w-80 h-80 rounded-full bg-primary/40 blur-2xl pointer-events-none"></div>
           
@@ -241,20 +261,67 @@ export default function AuthPage({ onLoginSuccess }) {
             {/* Email Form */}
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               {authMode === 'signup' && (
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                    {role === 'employer' ? 'Company / Organization Name' : 'Full Legal Name'}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={role === 'employer' ? companyName : fullName}
-                    onChange={(e) => role === 'employer' ? setCompanyName(e.target.value) : setFullName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                  />
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                      {role === 'employer' ? 'Company / Organization Name' : 'Full Legal Name'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={role === 'employer' ? companyName : fullName}
+                      onChange={(e) => role === 'employer' ? setCompanyName(e.target.value) : setFullName(e.target.value)}
+                      placeholder={role === 'employer' ? 'e.g. Vercel Architecture Labs' : 'e.g. Annie Chen'}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                      Profile Picture (Optional)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          setAvatarFile(e.target.files[0]);
+                        }
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                    />
+                    {avatarFile && (
+                      <span className="text-[10px] text-on-surface-variant block mt-1">
+                        {avatarFile.name} selected
+                      </span>
+                    )}
+                  </div>
+
+                  {authMode === 'signup' && (
+                    <div className="flex flex-col items-center gap-3 pt-3 border-t border-surface-container-high">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                        DiceBear Avatar Preview
+                      </label>
+                      <img
+                        src={
+                          avatarFile
+                            ? URL.createObjectURL(avatarFile)
+                            : `https://api.dicebear.com/7.x/${role === 'employer' ? 'jdentification' : 'avataaars'}/svg?seed=${encodeURIComponent((role === 'employer' ? companyName : fullName) || email || 'user')}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                        }
+                        alt="Avatar preview"
+                        onError={(e) => {
+                          const seed = (role === 'employer' ? companyName : fullName) || email || 'user';
+                          e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(seed)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                        }}
+                        className="w-24 h-24 rounded-full object-contain border-2 border-surface-container-high shadow-lg bg-surface-container-low"
+                      />
+                      <span className="text-[10px] text-on-surface-variant/70 text-center">
+                        Auto-generated from {role === 'employer' ? 'company name' : 'full name'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
-
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
                   Work Email Address
@@ -289,7 +356,7 @@ export default function AuthPage({ onLoginSuccess }) {
               </div>
 
               {message && (
-                <div className="p-3 rounded-xl bg-secondary-container/20 text-on-secondary-container text-xs font-bold flex items-center gap-2">
+                <div className="p-3 rounded-xl bg-secondary-container/20 text-on-secondary-container text-xs font-bold flex items-center gap-2 transition-all duration-300 ease-out transform translate-y-0">
                   <span className="material-symbols-outlined text-base">check_circle</span>
                   <span>{message}</span>
                 </div>

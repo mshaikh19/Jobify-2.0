@@ -1,30 +1,113 @@
 import React, { useState } from 'react';
+import { uploadsAPI, applicationsAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) {
-  const [resumeName, setResumeName] = useState('annie_chen_executive_cv.pdf');
+  const { showError, showSuccess } = useToast();
+  const [resumeFile, setResumeFile] = useState(null);
+  const [resumeName, setResumeName] = useState(null);
   const [coverNote, setCoverNote] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [profileErrors, setProfileErrors] = useState([]);
+
+  const storedUser = localStorage.getItem('jobify_user');
+  const user = storedUser ? JSON.parse(storedUser) : null;
 
   if (!isOpen || !job) return null;
 
-  const handleSubmit = (e) => {
+  // Validate user profile completeness before allowing application
+  const validateProfile = () => {
+    const errors = [];
+    if (!user) {
+      errors.push('You must be logged in to apply.');
+      return errors;
+    }
+    if (!user.skills || user.skills.length === 0) {
+      errors.push('Skills are missing from your profile. Please add skills in your profile settings.');
+    }
+    if (!user.bio || user.bio.trim().length === 0) {
+      errors.push('Professional bio is missing from your profile.');
+    }
+    if (!user.location || user.location.trim().length === 0) {
+      errors.push('Location is missing from your profile.');
+    }
+    if (!user.experience || user.experience.trim().length === 0) {
+      errors.push('Experience level is missing from your profile.');
+    }
+    if (!user.resume_url) {
+      errors.push('No resume on file. Please upload a resume before applying.');
+    }
+    return errors;
+  };
+
+  const handleResumeChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      setResumeFile(e.target.files[0]);
+      setResumeName(e.target.files[0].name);
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // Run profile completeness validation first
+    const errors = validateProfile();
+    if (errors.length > 0) {
+      setProfileErrors(errors);
+      return;
+    }
+    setProfileErrors([]);
+
+    if (!user) {
+      showError('You must be logged in to apply.');
+      return;
+    }
+
     setSubmitted(true);
-    setTimeout(() => {
-      onApplySuccess({
+    setUploading(true);
+
+    try {
+      let resumeUrl = user.resume_url || null;
+
+      // Upload resume if a new file was selected
+      if (resumeFile) {
+        const uploadRes = await uploadsAPI.uploadResume(resumeFile);
+        resumeUrl = uploadRes.data.resume_url;
+      }
+
+      // Create application via backend API
+      const appRes = await applicationsAPI.create({
+        job_id: job.id,
+        resume_url: resumeUrl,
+        cover_letter: coverNote || '',
+      });
+
+      const newApp = {
+        ...appRes.data,
         job_id: job.id,
         job_title: job.title,
         company_name: job.company_name,
-        cover_letter: coverNote,
-        resume_url: `/resumes/${resumeName}`,
-        seeker_id: 'usr-annie',
-        seeker_name: 'Annie Chen',
-        seeker_email: 'annie.chen@example.com',
-        status: 'applied'
-      });
+        cover_letter: coverNote || '',
+        resume_url: resumeUrl,
+        seeker_id: user.id,
+        seeker_name: user.full_name,
+        seeker_email: user.email,
+        status: 'applied',
+      };
+
+      if (onApplySuccess) {
+        onApplySuccess(newApp);
+      }
+      showSuccess(`Application successfully submitted to ${job.company_name}!`);
+    } catch (err) {
+      console.error('Application failed:', err);
+      showError(err.response?.data?.detail || 'Application failed. Please try again.');
+    } finally {
       setSubmitted(false);
+      setUploading(false);
       onClose();
-    }, 900);
+    }
   };
 
   return (
@@ -49,7 +132,23 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
 
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {/* Applicant Info (Pre-filled from Profile) */}
+          {/* Profile Completeness Check */}
+          {profileErrors.length > 0 && (
+            <div className="mb-4 bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800 text-xs transition-all duration-300 ease-out animate-fadeIn">
+              <span className="material-symbols-outlined text-rose-600 text-base mr-2">error</span>
+              <span className="font-semibold block">Profile Incomplete — Cannot Apply</span>
+              <ul className="mt-1.5 list-disc list-inside text-rose-700 text-xs space-y-1">
+                {profileErrors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[10px] text-rose-600/80 font-bold">
+                Please complete your profile ({profileErrors.length} missing field{profileErrors.length > 1 ? 's' : ''}) before applying.
+              </p>
+            </div>
+          )}
+
+          {/* Applicant Info (from Profile) */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
@@ -58,7 +157,7 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
               <input 
                 type="text" 
                 disabled 
-                value="Annie Chen" 
+                value={user ? user.full_name : 'Loading...'}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-sm border border-surface-container-high cursor-not-allowed"
               />
             </div>
@@ -69,7 +168,7 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
               <input 
                 type="email" 
                 disabled 
-                value="annie.chen@example.com" 
+                value={user ? user.email : 'Loading...'}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-sm border border-surface-container-high cursor-not-allowed"
               />
             </div>
@@ -86,17 +185,29 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
                   <span className="material-symbols-outlined text-2xl">description</span>
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-primary">{resumeName}</p>
-                  <p className="text-xs text-on-surface-variant">PDF • 2.4 MB • Verified Profile</p>
+                  <p className="text-sm font-semibold text-primary">{resumeName || (user?.resume_url ? 'Existing resume on profile' : 'No resume selected')}</p>
+                  <p className="text-xs text-on-surface-variant">PDF • DOCX • DOC</p>
                 </div>
               </div>
-              <button 
-                type="button"
-                onClick={() => setResumeName(resumeName.includes('v2') ? 'annie_chen_executive_cv.pdf' : 'annie_chen_updated_v2.pdf')}
-                className="text-xs font-bold text-primary px-3 py-1.5 rounded-full hover:bg-surface-container transition-colors"
-              >
-                Change
-              </button>
+              <label className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold text-primary cursor-pointer hover:bg-surface-container transition-colors">
+                <input type="file" accept=".pdf,.docx,.doc" onChange={handleResumeChange} className="hidden" />
+                {uploading ? (
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative w-4 h-4">
+                      <svg className="animate-spin h-full w-full text-primary" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                    </div>
+                    <span className="text-xs font-bold text-primary">Uploading</span>
+                  </div>
+                ) : (
+                  <>
+                    <span className="material-symbols-outlined text-sm">upload</span>
+                    <span>Choose File</span>
+                  </>
+                )}
+              </label>
             </div>
           </div>
 
@@ -134,13 +245,13 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
             </button>
             <button
               type="submit"
-              disabled={submitted}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-label-md text-xs font-bold transition-all shadow-[0_4px_16px_rgba(204,242,26,0.35)]"
+              disabled={submitted || uploading || profileErrors.length > 0}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-label-md text-xs font-bold transition-all shadow-[0_4px_16px_rgba(204,242,26,0.35)] cursor-pointer"
             >
-              {submitted ? (
+              {submitted || uploading ? (
                 <>
                   <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-                  <span>Transmitting Application...</span>
+                  <span>Processing Application...</span>
                 </>
               ) : (
                 <>
