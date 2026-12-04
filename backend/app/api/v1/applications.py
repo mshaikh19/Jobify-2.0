@@ -7,12 +7,70 @@ from app.schemas.application import (
     ApplicationCreate, 
     ApplicationStatusUpdate, 
     ApplicationResponse, 
-    ApplicationStatus
+    ApplicationStatus,
+    ScreeningAnswer,
 )
 from app.schemas.user import UserRole
 from app.api.deps import get_current_user, require_roles
 
 router = APIRouter(prefix="/applications", tags=["Applications Pipeline"])
+
+OPEN_JOB_STATUSES = {"published", "active"}
+
+
+def _deadline_passed(value) -> bool:
+    if not value:
+        return False
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value < datetime.now(timezone.utc)
+
+
+def _validate_screening(job: dict, answers: List[ScreeningAnswer]) -> List[dict]:
+    """Enforce required questions, valid choices and knockout answers."""
+    questions = job.get("screening_questions") or []
+    if not questions:
+        return [answer.model_dump() for answer in answers]
+
+    answer_map = {answer.question_id: answer.answer.strip() for answer in answers}
+    for question in questions:
+        question_id = question.get("id")
+        if not question_id:
+            continue
+        answer = answer_map.get(question_id, "")
+        required = question.get("required", True)
+        if required and not answer:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Please answer the screening question: {question.get('question', '')}",
+            )
+        if not answer:
+            continue
+
+        question_type = question.get("type")
+        options = question.get("options") or []
+        if question_type == "single_choice" and options and answer not in options:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid answer for screening question: {question.get('question', '')}",
+            )
+
+        knockout = question.get("knockout_answer")
+        if knockout and answer.lower() == str(knockout).strip().lower():
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Your answer to a screening question does not meet the minimum "
+                    f"requirement: {question.get('question', '')}"
+                ),
+            )
+
+    return [answer.model_dump() for answer in answers]
 
 @router.post("", response_model=ApplicationResponse, status_code=status.HTTP_201_CREATED)
 async def apply_for_job(
@@ -26,9 +84,14 @@ async def apply_for_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job posting not found")
         
-    if job.get("status") == "closed":
+    job_status = str(job.get("status") or "published")
+    if job_status in {"draft", "paused"}:
+        raise HTTPException(status_code=400, detail="This job posting is not currently accepting applications.")
+    if job_status == "closed" or _deadline_passed(job.get("application_deadline")):
         raise HTTPException(status_code=400, detail="This job posting is closed for applications.")
-        
+
+    screening_answers = _validate_screening(job, app_in.screening_answers)
+
     # Check for existing application
     existing_app = await db.applications.find_one({
         "job_id": app_in.job_id,
@@ -41,12 +104,13 @@ async def apply_for_job(
     app_doc = {
         "job_id": app_in.job_id,
         "job_title": job["title"],
-        "company_name": job["company_name"],
+        "company_name": job.get("company_name") or "Company",
         "seeker_id": current_user["id"],
         "seeker_name": current_user["full_name"],
         "seeker_email": current_user["email"],
         "resume_url": app_in.resume_url or current_user.get("resume_url"),
         "cover_letter": app_in.cover_letter,
+        "screening_answers": screening_answers,
         "status": ApplicationStatus.APPLIED.value,
         "recruiter_notes": None,
         "created_at": now,

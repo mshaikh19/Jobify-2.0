@@ -1,522 +1,505 @@
-import React, { useState } from "react";
+import React, { useState } from 'react';
 import CustomSelect from '../../components/CustomSelect';
+import {
+  CATEGORY_OPTIONS,
+  JOB_TYPE_OPTIONS,
+  LOCATION_OPTIONS,
+  SALARY_OPTIONS,
+  SENIORITY_OPTIONS,
+  SORT_OPTIONS,
+  WORK_ARRANGEMENT_OPTIONS,
+  hasActiveFilters,
+} from '../../utils/jobSearch';
+
+const isClosed = (job) => {
+  if (!job) return true;
+  if (job.status === 'draft' || job.status === 'paused' || job.status === 'closed') return true;
+  if (!job.application_deadline) return false;
+  return new Date(job.application_deadline).getTime() < Date.now();
+};
+
+const formatDate = (value) => {
+  if (!value) return 'No stated deadline';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'No stated deadline';
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+const formatSalary = (job) => {
+  if (job?.salary_display) return job.salary_display;
+  if (job?.salary_range) return job.salary_range;
+  return 'Not disclosed';
+};
 
 export default function ExploreJobsPage({
-  jobs,
+  jobs = [],
   savedJobIds = [],
+  searchCriteria = {},
+  pagination = {},
+  loading = false,
+  onSearch,
   onToggleSave,
   onApplyJob,
   onNavigate,
 }) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("all");
-  const [selectedType, setSelectedType] = useState("all");
-  const [selectedLocation, setSelectedLocation] = useState("all");
-  const [minSalary, setMinSalary] = useState("0");
+  // Draft filters stay local until Search is submitted; the applied criteria
+  // live in App so the landing hero and Explore always agree.
+  const [draft, setDraft] = useState(searchCriteria);
   const [selectedJob, setSelectedJob] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
 
-  const filtered = jobs.filter((job) => {
-    const matchesSearch =
-      !searchQuery ||
-      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.company_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (job.tags &&
-        job.tags.some((t) =>
-          t.toLowerCase().includes(searchQuery.toLowerCase()),
-        ));
+  // App remounts this page with a key derived from the applied criteria, so
+  // `useState` always starts from the shared state without a sync effect.
+  const setField = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
 
-    const matchesCategory =
-      selectedCategory === "all" || job.category === selectedCategory;
-    const matchesType = selectedType === "all" || job.job_type === selectedType;
+  const submit = (event) => {
+    if (event) event.preventDefault();
+    // Any new filter/keyword starts from the first page of results.
+    onSearch?.({ ...draft, page: 1 });
+  };
 
-    const matchesLocation =
-      selectedLocation === "all" ||
-      (selectedLocation === "remote" &&
-        (job.job_type === "Remote" ||
-          job.location.toLowerCase().includes("remote"))) ||
-      job.location.toLowerCase().includes(selectedLocation.toLowerCase());
-
-    const extractNum = (str) => {
-      const match = (str || "").match(/\$(\d+)/);
-      return match ? parseInt(match[1], 10) : 0;
+  const reset = () => {
+    const cleared = {
+      q: '',
+      location: 'all',
+      category: 'all',
+      job_type: 'all',
+      work_arrangement: 'all',
+      seniority: 'all',
+      skills: '',
+      experience_years: '',
+      salary_min: '',
+      sort: 'newest',
+      page: 1,
     };
-    const salaryNum = extractNum(job.salary_range);
-    const matchesSalary =
-      minSalary === "0" || salaryNum >= parseInt(minSalary, 10);
+    setDraft(cleared);
+    onSearch?.(cleared);
+  };
 
-    return (
-      matchesSearch &&
-      matchesCategory &&
-      matchesType &&
-      matchesLocation &&
-      matchesSalary
-    );
-  });
+  const goToPage = (page) => {
+    onSearch?.({ page });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleCopyLink = (job) => {
     setCopiedId(job.id);
-    navigator.clipboard?.writeText(window.location.origin + "?job=" + job.id);
+    navigator.clipboard?.writeText(window.location.origin + '?job=' + job.id);
     setTimeout(() => setCopiedId(null), 2500);
   };
 
-  // Format salary for display in Indian Rupees (₹). Handles malformed DB values.
-  const formatSalary = (salary) => {
-    if (!salary) return "₹ Competitive";
-    let cleaned = String(salary)
-      .replace(/\\,/g, ",") // remove backslash before comma
-      .replace(/\\\\/g, "") // remove any remaining backslashes
-      .trim();
-
-    // If already has ₹ symbol, return cleaned version
-    if (cleaned.includes("₹")) {
-      return cleaned || "₹ Competitive";
-    }
-
-    // Extract digits to check if there's a real number
-    const digitsOnly = cleaned.replace(/[^0-9]/g, "");
-    if (!digitsOnly || digitsOnly === "0") {
-      return "₹ Competitive";
-    }
-
-    // Prepend ₹ if not present
-    return "₹ " + cleaned;
-  };
+  const filtersActive = hasActiveFilters(searchCriteria);
+  const total = pagination.total ?? jobs.length;
 
   return (
     <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6 animate-fadeIn">
-      {/* Top Header & Search Bar */}
+      {/* Header */}
       <div>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold uppercase tracking-wider mb-2">
-              <span className="material-symbols-outlined text-sm">hub</span>{" "}
-              Live Executive Marketplace
+              <span className="material-symbols-outlined text-sm">hub</span>
+              Live Requisition Marketplace
             </div>
             <h1 className="font-headline-lg text-2xl sm:text-3xl text-primary font-bold">
-              Explore Executive Roles
+              Explore Job Requisitions
             </h1>
             <p className="font-body-md text-xs sm:text-sm text-on-surface-variant mt-0.5">
-              Curated positions across top tier-1 enterprises, frontier AI labs,
-              and high-growth engineering teams.
+              Every role carries structured skills, screening questions and a configured hiring pipeline.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
             {onNavigate && (
               <button
-                onClick={() => onNavigate("saved_jobs")}
+                onClick={() => onNavigate('saved_jobs')}
                 className="w-full sm:auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-bold text-primary transition-colors border border-surface-container-high"
               >
-                <span className="material-symbols-outlined text-sm text-secondary">
-                  bookmark
-                </span>
+                <span className="material-symbols-outlined text-sm text-secondary">bookmark</span>
                 <span>Saved Jobs ({savedJobIds.length})</span>
               </button>
             )}
-
             <span className="w-full sm:auto px-3 py-1.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold text-center">
-              {filtered.length} Active Positions
+              {total} published role{total === 1 ? '' : 's'}
             </span>
           </div>
         </div>
 
-        {/* Global Search Input */}
-        <div className="flex items-center gap-3 p-2 bg-surface-container-lowest rounded-2xl shadow-sm border border-surface-container-high">
-          <span className="material-symbols-outlined text-primary-container text-2xl pl-2">
-            search
-          </span>
+        {/* Global keyword search */}
+        <form
+          onSubmit={submit}
+          className="flex items-center gap-3 p-2 bg-surface-container-lowest rounded-2xl shadow-sm border border-surface-container-high"
+        >
+          <span className="material-symbols-outlined text-primary-container text-2xl pl-2">search</span>
           <input
             type="text"
-            placeholder="Search by role title, technology stack (e.g. Go, Rust, React, AI), or company name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search by title, skill, company, location or requirement..."
+            value={draft.q || ''}
+            onChange={(e) => setField('q', e.target.value)}
             className="flex-1 bg-transparent text-sm text-on-surface focus:outline-none placeholder:text-outline font-medium"
           />
-          {searchQuery && (
+          {draft.q && (
             <button
-              onClick={() => setSearchQuery("")}
+              type="button"
+              onClick={() => setField('q', '')}
               className="text-on-surface-variant hover:text-on-surface p-1 rounded-full"
             >
               <span className="material-symbols-outlined text-lg">close</span>
             </button>
           )}
-        </div>
-
-        {/* Quick Location & Salary Bar */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mt-3 overflow-x-auto pb-1">
-          <div className="flex items-center gap-1.5 text-xs flex-wrap">
-            <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider pr-1 shrink-0">
-              Metro:
-            </span>
-            {[
-              { id: "all", label: "All Regions" },
-              { id: "remote", label: "Remote Only" },
-              { id: "san francisco", label: "San Francisco" },
-              { id: "new york", label: "New York" },
-              { id: "seattle", label: "Seattle" },
-            ].map((loc) => (
-              <button
-                key={loc.id}
-                onClick={() => setSelectedLocation(loc.id)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
-                  selectedLocation === loc.id
-                    ? "bg-primary text-secondary-container shadow-xs"
-                    : "bg-surface-container-low text-on-surface-variant hover:text-on-surface"
-                }`}
-              >
-                {loc.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-            <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider hidden sm:inline">
-              Min Comp:
-            </span>
-            <CustomSelect
-              value={minSalary}
-              onChange={setMinSalary}
-              placeholder="All Ranges"
-              options={[
-                { value: '0', label: 'All Ranges' },
-                { value: '180', label: '$180k+ / yr' },
-                { value: '200', label: '$200k+ / yr' },
-                { value: '250', label: '$250k+ / yr' },
-              ]}
-            />
-          </div>
-        </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="px-5 py-2 rounded-xl bg-primary text-secondary-container text-xs font-bold hover:bg-primary/90 disabled:opacity-60"
+          >
+            {loading ? 'Searching...' : 'Search'}
+          </button>
+        </form>
       </div>
 
-      {/* Horizontal Filter Bar */}
-      <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container-high/80 shadow-xs">
+      {/* Filter bar */}
+      <form
+        onSubmit={submit}
+        className="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container-high/80 shadow-xs"
+      >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Role or Keyword</label>
-            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-container-low border border-surface-container-high focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-              <span className="material-symbols-outlined text-on-surface-variant text-base">search</span>
-              <input type="text" placeholder="e.g. Staff Distributed, AI Researcher" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="flex-1 bg-transparent text-sm text-on-surface focus:outline-none placeholder:text-outline" />
-            </div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Location</label>
+            <CustomSelect value={draft.location} onChange={(v) => setField('location', v)} placeholder="Any location" options={LOCATION_OPTIONS} />
           </div>
-           <div>
-             <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Location</label>
-             <CustomSelect
-               value={selectedLocation}
-               onChange={setSelectedLocation}
-               placeholder="Any Location (Global / Remote)"
-               options={[
-                 { value: 'all', label: 'Any Location (Global / Remote)' },
-                 { value: 'remote', label: 'Remote Only' },
-                 { value: 'san francisco', label: 'San Francisco' },
-                 { value: 'new york', label: 'New York' },
-                 { value: 'seattle', label: 'Seattle' },
-               ]}
-             />
-           </div>
-           <div>
-             <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Category</label>
-             <CustomSelect
-               value={selectedCategory}
-               onChange={setSelectedCategory}
-               placeholder="All Disciplines"
-               options={[
-                 { value: 'all', label: 'All Disciplines' },
-                 { value: 'Engineering & Tech', label: 'Engineering & Tech' },
-                 { value: 'UI/UX Design', label: 'UI/UX Design' },
-                 { value: 'Product Management', label: 'Product Management' },
-                 { value: 'Data Science & AI', label: 'Data Science & AI' },
-                 { value: 'Cybersecurity & Infra', label: 'Cybersecurity & Infra' },
-                 { value: 'Marketing & Growth', label: 'Marketing & Growth' },
-               ]}
-             />
-           </div>
-           <div className="flex flex-col sm:flex-row items-end gap-2 sm:items-end sm:gap-2">
-             <button onClick={() => {}} className="w-full sm:flex-1 inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-secondary-container text-sm font-bold shadow-xs hover:bg-primary/90 transition-colors cursor-pointer">
-               <span className="material-symbols-outlined text-base">search</span>
-               Search Jobs
-             </button>
-             {(selectedCategory !== "all" || selectedType !== "all" || selectedLocation !== "all" || minSalary !== "0" || searchQuery) && (
-               <button onClick={() => { setSelectedCategory("all"); setSelectedType("all"); setSelectedLocation("all"); setMinSalary("0"); setSearchQuery(""); }} className="w-full sm:auto px-3 py-2.5 rounded-xl text-xs font-bold text-primary hover:bg-surface-container-low cursor-pointer">Reset</button>
-             )}
-           </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Discipline</label>
+            <CustomSelect value={draft.category} onChange={(v) => setField('category', v)} placeholder="All disciplines" options={CATEGORY_OPTIONS} />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Employment type</label>
+            <CustomSelect value={draft.job_type} onChange={(v) => setField('job_type', v)} placeholder="All types" options={JOB_TYPE_OPTIONS} />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Work arrangement</label>
+            <CustomSelect value={draft.work_arrangement} onChange={(v) => setField('work_arrangement', v)} placeholder="Any arrangement" options={WORK_ARRANGEMENT_OPTIONS} />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Seniority</label>
+            <CustomSelect value={draft.seniority} onChange={(v) => setField('seniority', v)} placeholder="All levels" options={SENIORITY_OPTIONS} />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Skills (comma separated)</label>
+            <input
+              type="text"
+              value={draft.skills || ''}
+              onChange={(e) => setField('skills', e.target.value)}
+              placeholder="e.g. Python, SQL, Figma"
+              className="w-full px-3 py-2.5 rounded-xl bg-surface-container-low border border-surface-container-high text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Years of experience</label>
+            <input
+              type="number"
+              min="0"
+              max="60"
+              value={draft.experience_years ?? ''}
+              onChange={(e) => setField('experience_years', e.target.value)}
+              placeholder="Any"
+              className="w-full px-3 py-2.5 rounded-xl bg-surface-container-low border border-surface-container-high text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Minimum disclosed pay</label>
+            <CustomSelect value={draft.salary_min} onChange={(v) => setField('salary_min', v)} placeholder="All ranges" options={SALARY_OPTIONS} />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-surface-container-low">
-          <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider shrink-0">Type:</span>
-          {["all", "Full-Time", "Remote", "Contract", "Part-Time"].map((type) => (
-            <button key={type} onClick={() => setSelectedType(type)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 ${selectedType === type ? "bg-secondary-container text-on-secondary-fixed shadow-xs" : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"}`}>
-              {type === "all" ? "All Types" : type}
-            </button>
-          ))}
-           <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider shrink-0 ml-2">Min Comp:</span>
-           <div className="w-full sm:w-28">
-             <CustomSelect
-               value={minSalary}
-               onChange={setMinSalary}
-               placeholder="All Ranges"
-               options={[
-                 { value: '0', label: 'All Ranges' },
-                 { value: '180', label: '$180k+' },
-                 { value: '200', label: '$200k+' },
-                 { value: '250', label: '$250k+' },
-               ]}
-             />
-           </div>
-        </div>
-      </div>
 
-      {/* Job Cards Stream (full width) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-surface-container-low">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider shrink-0">Sort:</span>
+            <CustomSelect value={draft.sort} onChange={(v) => { setField('sort', v); onSearch?.({ sort: v }); }} options={SORT_OPTIONS} />
+            {filtersActive && (
+              <button type="button" onClick={reset} className="px-3 py-2 rounded-xl text-xs font-bold text-primary hover:bg-surface-container-low">
+                Reset filters
+              </button>
+            )}
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-secondary-container text-sm font-bold hover:bg-primary/90 disabled:opacity-60"
+          >
+            <span className="material-symbols-outlined text-base">search</span>
+            {loading ? 'Searching...' : 'Search Jobs'}
+          </button>
+        </div>
+      </form>
+
+      {/* Results */}
       <div className="space-y-4">
-          {filtered.length === 0 ? (
-            <div className="bg-surface-container-lowest rounded-2xl p-12 text-center border border-surface-container-high shadow-xs">
-              <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">
-                search_off
-              </span>
-              <h3 className="font-headline-sm text-lg font-bold text-primary">
-                No Matching Positions Found
-              </h3>
-              <p className="text-xs text-on-surface-variant mt-1">
-                Try resetting your search query or discipline filter.
-              </p>
-              <button
-                onClick={() => {
-                  setSelectedCategory("all");
-                  setSelectedType("all");
-                  setSelectedLocation("all");
-                  setSearchQuery("");
-                }}
-                className="mt-4 px-5 py-2 rounded-full bg-primary-container text-on-primary text-xs font-bold"
-              >
+        {jobs.length === 0 ? (
+          <div className="bg-surface-container-lowest rounded-2xl p-12 text-center border border-surface-container-high shadow-xs">
+            <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">search_off</span>
+            <h3 className="font-headline-sm text-lg font-bold text-primary">No Matching Requisitions Found</h3>
+            <p className="text-xs text-on-surface-variant mt-1">
+              Try a broader keyword or reset your filters — all searches run against published roles only.
+            </p>
+            {filtersActive && (
+              <button onClick={reset} className="mt-4 px-5 py-2 rounded-full bg-primary-container text-on-primary text-xs font-bold">
                 Reset Filters
               </button>
-            </div>
-          ) : (
-            filtered.map((job) => {
-              const isSaved = savedJobIds.includes(job.id);
-              return (
-                <div
-                  key={job.id}
-                  className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 hover:border-primary/40 transition-all hover:shadow-md group"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    {/* Role Title & Details */}
-                    <div className="flex items-start gap-4">
-                      <img
-                        src={
-                          job.logo ||
-                          `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
-                        }
-                        alt={job.company_name}
-                        onError={(e) => {
-                          e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
-                        }}
-                        className="w-13 h-13 rounded-xl object-contain ring-1 ring-surface-container-high shrink-0 bg-surface-container-low"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap mb-1">
-                          <h3
-                            onClick={() => setSelectedJob(job)}
-                            className="font-headline-sm text-base sm:text-lg font-bold text-primary group-hover:text-primary-container cursor-pointer transition-colors"
-                          >
-                            {job.title}
-                          </h3>
-                          <span className="px-2.5 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-[11px] font-bold">
-                            {job.job_type}
-                          </span>
-                        </div>
-                        <p className="text-xs text-on-surface-variant font-medium">
-                          {job.company_name} • {job.location} •{" "}
-                          <span className="text-primary font-semibold">
-                            {job.category}
-                          </span>
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Bookmark action */}
-                    <div className="flex items-center gap-1 self-start sm:self-auto">
-                      <button
-                        onClick={() => handleCopyLink(job)}
-                        title="Copy Job Link"
-                        className="p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-lg">
-                          {copiedId === job.id ? "check" : "share"}
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => onToggleSave(job)}
-                        title={
-                          isSaved ? "Remove from Saved" : "Save Opportunity"
-                        }
-                        className={`p-2 rounded-full transition-colors cursor-pointer ${
-                          isSaved
-                            ? "bg-secondary-container text-on-secondary-fixed"
-                            : "text-on-surface-variant hover:bg-surface-container hover:text-primary"
-                        }`}
-                      >
-                        <span
-                          className="material-symbols-outlined text-xl"
-                          style={{
-                            fontVariationSettings: isSaved
-                              ? "'FILL' 1"
-                              : "'FILL' 0",
-                          }}
+            )}
+          </div>
+        ) : (
+          jobs.map((job) => {
+            const isSaved = savedJobIds.includes(job.id);
+            const closed = isClosed(job);
+            return (
+              <div
+                key={job.id}
+                className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 hover:border-primary/40 transition-all hover:shadow-md group"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="flex items-start gap-4">
+                    <img
+                      src={job.logo || `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`}
+                      alt={job.company_name}
+                      onError={(e) => {
+                        e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                      }}
+                      className="w-13 h-13 rounded-xl object-contain ring-1 ring-surface-container-high shrink-0 bg-surface-container-low"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <h3
+                          onClick={() => setSelectedJob(job)}
+                          className="font-headline-sm text-base sm:text-lg font-bold text-primary group-hover:text-primary-container cursor-pointer transition-colors"
                         >
-                          bookmark
+                          {job.title}
+                        </h3>
+                        <span className="px-2.5 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-[11px] font-bold">
+                          {job.job_type}
                         </span>
-                      </button>
+                        {job.company_verified && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                            <span className="material-symbols-outlined text-[13px]">verified</span>
+                            Verified employer
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-on-surface-variant font-medium">
+                        {job.company_name} • {job.location} • {job.category}
+                      </p>
+                      <p className="text-[10px] text-on-surface-variant/70 mt-0.5">
+                        Location: {job.location_source || 'Employer-provided'}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Description Snippet */}
-                  <p className="text-xs text-on-surface-variant/90 mt-3 leading-relaxed">
-                    {job.description}
-                  </p>
-
-                  {/* Tech Stack Tags */}
-                  <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                    {job.tags?.map((tag, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2.5 py-1 rounded-md bg-surface-container-low text-[11px] font-medium text-on-surface-variant"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Footer: Salary + Actions */}
-                  <div className="pt-4 mt-4 border-t border-surface-container-low flex items-center justify-between flex-wrap gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-secondary text-base">
-                        payments
-                      </span>
-                      <span className="text-xs font-bold text-primary">
-                        {formatSalary(job.salary_range)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setSelectedJob(job)}
-                        className="px-4 py-2 rounded-full text-xs font-bold text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
-                      >
-                        Role Brief
-                      </button>
-                      <button
-                        onClick={() => onApplyJob(job)}
-                        className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-label-md text-xs font-bold transition-all shadow-[0_4px_16px_rgba(204,242,26,0.3)] cursor-pointer"
-                      >
-                        <span>Fast-Track Apply</span>
-                        <span className="material-symbols-outlined text-sm">
-                          arrow_forward
-                        </span>
-                      </button>
-                    </div>
+                  <div className="flex items-center gap-1 self-start sm:self-auto">
+                    <button
+                      onClick={() => handleCopyLink(job)}
+                      title="Copy Job Link"
+                      className="p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-lg">{copiedId === job.id ? 'check' : 'share'}</span>
+                    </button>
+                    <button
+                      onClick={() => onToggleSave(job)}
+                      title={isSaved ? 'Remove from Saved' : 'Save Opportunity'}
+                      className={`p-2 rounded-full transition-colors ${isSaved ? 'bg-secondary-container text-on-secondary-fixed' : 'text-on-surface-variant hover:bg-surface-container hover:text-primary'}`}
+                    >
+                      <span className="material-symbols-outlined text-xl" style={{ fontVariationSettings: isSaved ? "'FILL' 1" : "'FILL' 0" }}>bookmark</span>
+                    </button>
                   </div>
                 </div>
-              );
-            })
-          )}
-        </div>
 
-      {/* Role Details Modal Drawer */}
+                <p className="text-xs text-on-surface-variant/90 mt-3 leading-relaxed line-clamp-2">{job.description}</p>
+
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  {(job.must_have_skills || []).slice(0, 6).map((skill) => (
+                    <span key={skill} className="px-2.5 py-1 rounded-md bg-secondary-container/15 text-[11px] font-semibold text-on-secondary-container">
+                      {skill}
+                    </span>
+                  ))}
+                  {(job.tags || []).filter((tag) => !(job.must_have_skills || []).includes(tag)).slice(0, 4).map((tag, idx) => (
+                    <span key={`${tag}-${idx}`} className="px-2.5 py-1 rounded-md bg-surface-container-low text-[11px] font-medium text-on-surface-variant">{tag}</span>
+                  ))}
+                </div>
+
+                <div className="pt-4 mt-4 border-t border-surface-container-low flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <span className="material-symbols-outlined text-secondary text-base align-middle mr-1">payments</span>
+                    <span className="text-xs font-bold text-primary">{formatSalary(job)}</span>
+                    <span className="text-[10px] text-on-surface-variant block mt-1">
+                      Apply by {formatDate(job.application_deadline)} · {job.seniority || 'Mid level'} · {job.work_arrangement || 'On-site'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setSelectedJob(job)} className="px-4 py-2 rounded-full text-xs font-bold text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors">
+                      Role Brief
+                    </button>
+                    <button
+                      onClick={() => onApplyJob(job)}
+                      disabled={closed}
+                      title={closed ? 'This requisition is not accepting applications' : 'Apply with screening questions'}
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold transition-all shadow-[0_4px_16px_rgba(204,242,26,0.3)] disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <span>{closed ? 'Applications Closed' : 'Apply Now'}</span>
+                      <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Pagination */}
+      {(pagination.total_pages || 0) > 1 && (
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <button
+            onClick={() => goToPage((pagination.page || 1) - 1)}
+            disabled={!pagination.has_previous || loading}
+            className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary disabled:opacity-40"
+          >
+            ← Previous
+          </button>
+          {Array.from({ length: Math.min(pagination.total_pages, 7) }, (_, index) => {
+            const page = pagination.total_pages <= 7 ? index + 1 : Math.max(1, Math.min(pagination.page + index - 3, pagination.total_pages - 6));
+            return (
+              <button
+                key={page}
+                onClick={() => goToPage(page)}
+                className={`w-9 h-9 rounded-full text-xs font-bold ${page === pagination.page ? 'bg-primary text-secondary-container' : 'bg-surface-container-lowest border border-surface-container-high text-on-surface-variant hover:text-primary'}`}
+              >
+                {page}
+              </button>
+            );
+          })}
+          <button
+            onClick={() => goToPage((pagination.page || 1) + 1)}
+            disabled={!pagination.has_next || loading}
+            className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary disabled:opacity-40"
+          >
+            Next →
+          </button>
+          <span className="text-[11px] text-on-surface-variant ml-2">
+            Page {pagination.page} of {pagination.total_pages} · {total} results
+          </span>
+        </div>
+      )}
+
+      {/* Role brief */}
       {selectedJob && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/75 backdrop-blur-sm animate-fadeIn">
           <div className="bg-surface-container-lowest w-full max-w-2xl rounded-3xl shadow-2xl border border-surface-container-high overflow-hidden max-h-[85vh] flex flex-col">
             <div className="bg-primary-container p-6 text-on-primary flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <img
-                  src={
-                    selectedJob.logo ||
-                    `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(selectedJob.company_name || selectedJob.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
-                  }
-                  alt={selectedJob.company_name}
-                  onError={(e) => {
-                    e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(selectedJob.company_name || selectedJob.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
-                  }}
-                  className="w-12 h-12 rounded-xl object-contain ring-2 ring-secondary-container bg-surface-container-low"
-                />
-                <div>
-                  <h2 className="font-headline-md text-lg font-bold text-on-primary">
-                    {selectedJob.title}
-                  </h2>
-                  <p className="text-xs text-on-primary-container">
-                    {selectedJob.company_name} • {selectedJob.location}
-                  </p>
-                </div>
+              <div>
+                <h2 className="font-headline-md text-lg font-bold text-on-primary">{selectedJob.title}</h2>
+                <p className="text-xs text-on-primary-container">{selectedJob.company_name} • {selectedJob.location}</p>
               </div>
-              <button
-                onClick={() => setSelectedJob(null)}
-                className="text-on-primary-container hover:text-on-primary p-1.5 rounded-full hover:bg-surface-container-lowest/10 cursor-pointer"
-              >
+              <button onClick={() => setSelectedJob(null)} className="text-on-primary-container hover:text-on-primary p-1.5 rounded-full hover:bg-surface-container-lowest/10">
                 <span className="material-symbols-outlined text-xl">close</span>
               </button>
             </div>
 
             <div className="p-6 overflow-y-auto space-y-4 text-xs text-on-surface">
-              <div className="p-4 rounded-xl bg-surface-container-low flex items-center justify-between">
+              <div className="p-4 rounded-xl bg-surface-container-low flex items-center justify-between gap-4 flex-wrap">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-on-surface-variant block">
-                    Disclosed Compensation
-                  </span>
-                  <span className="text-base font-bold text-primary">
-                    {formatSalary(selectedJob.salary_range)}
-                  </span>
+                  <span className="text-[10px] uppercase font-bold text-on-surface-variant block">Compensation (employer-provided)</span>
+                  <span className="text-base font-bold text-primary">{formatSalary(selectedJob)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-on-surface-variant block">Application deadline</span>
+                  <span className="text-sm font-bold text-primary">{formatDate(selectedJob.application_deadline)}</span>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-secondary-container/20 text-on-secondary-container font-bold">
-                  {selectedJob.job_type}
+                  {selectedJob.job_type} · {selectedJob.work_arrangement || 'On-site'}
                 </span>
               </div>
-
-              <div>
-                <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                  About the Role
-                </h4>
-                <p className="leading-relaxed text-on-surface-variant">
-                  {selectedJob.description}
-                </p>
+              <div className="flex flex-wrap gap-2 text-[11px]">
+                {selectedJob.company_verified ? (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold">Company verification confirmed</span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-bold">Company verification not confirmed</span>
+                )}
+                <span className="px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant">Location source: {selectedJob.location_source || 'Employer-provided'}</span>
+                <span className="px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant">{selectedJob.seniority || 'Mid level'} · {selectedJob.min_experience_years ?? 0}+ years</span>
               </div>
 
               <div>
-                <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-2">
-                  Core Requirements & Competencies
-                </h4>
+                <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-1">About the Role</h4>
+                <p className="leading-relaxed text-on-surface-variant whitespace-pre-wrap">{selectedJob.description}</p>
+              </div>
+
+              <div>
+                <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-2">Must-have skills</h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {(selectedJob.must_have_skills || []).map((skill) => (
+                    <span key={skill} className="px-2.5 py-1 rounded-md bg-secondary-container/15 text-on-secondary-container font-semibold">{skill}</span>
+                  ))}
+                  {(selectedJob.must_have_skills || []).length === 0 && <span className="text-on-surface-variant">None specified</span>}
+                </div>
+              </div>
+
+              {(selectedJob.nice_to_have_skills || []).length > 0 && (
+                <div>
+                  <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-2">Nice-to-have skills</h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedJob.nice_to_have_skills.map((skill) => (
+                      <span key={skill} className="px-2.5 py-1 rounded-md bg-surface-container text-on-surface-variant">{skill}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-2">Core requirements</h4>
                 <ul className="space-y-2">
-                  {selectedJob.requirements?.map((req, idx) => (
-                    <li
-                      key={idx}
-                      className="flex items-start gap-2 text-on-surface-variant"
-                    >
-                      <span className="material-symbols-outlined text-secondary text-base shrink-0 mt-0.5">
-                        check_circle
-                      </span>
+                  {(selectedJob.requirements || []).map((req, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-on-surface-variant">
+                      <span className="material-symbols-outlined text-secondary text-base shrink-0 mt-0.5">check_circle</span>
                       <span>{req}</span>
                     </li>
                   ))}
+                  {(selectedJob.requirements || []).length === 0 && <li className="text-on-surface-variant">None specified</li>}
                 </ul>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-2">Hiring pipeline ({(selectedJob.interview_stages || []).length} stages)</h4>
+                  <ol className="space-y-1.5">
+                    {(selectedJob.interview_stages || []).map((stage, idx) => (
+                      <li key={stage.id || idx} className="flex items-center gap-2">
+                        <span className="w-5 h-5 rounded-full bg-primary-container text-on-primary text-[10px] font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                        <span className="text-on-surface-variant">{stage.name}{stage.duration_minutes ? ` · ${stage.duration_minutes} min` : ''}</span>
+                      </li>
+                    ))}
+                    {(selectedJob.interview_stages || []).length === 0 && <li className="text-on-surface-variant">Pipeline not configured</li>}
+                  </ol>
+                </div>
+                <div>
+                  <h4 className="font-bold uppercase tracking-wider text-on-surface-variant mb-2">Screening ({(selectedJob.screening_questions || []).length} questions)</h4>
+                  <ul className="space-y-1.5">
+                    {(selectedJob.screening_questions || []).map((question) => (
+                      <li key={question.id} className="text-on-surface-variant flex items-start gap-1.5">
+                        <span className="material-symbols-outlined text-base shrink-0">quiz</span>
+                        <span>{question.question}{question.required ? ' *' : ''}</span>
+                      </li>
+                    ))}
+                    {(selectedJob.screening_questions || []).length === 0 && <li className="text-on-surface-variant">No screening questions</li>}
+                  </ul>
+                </div>
               </div>
             </div>
 
             <div className="p-4 bg-surface-container-low border-t border-surface-container-high flex items-center justify-end gap-3 shrink-0">
+              <button onClick={() => setSelectedJob(null)} className="px-4 py-2 rounded-full font-bold text-xs text-on-surface-variant hover:text-on-surface">Close</button>
               <button
-                onClick={() => setSelectedJob(null)}
-                className="px-4 py-2 rounded-full font-bold text-xs text-on-surface-variant hover:text-on-surface cursor-pointer"
+                onClick={() => { const job = selectedJob; setSelectedJob(null); onApplyJob(job); }}
+                disabled={isClosed(selectedJob)}
+                className="px-6 py-2 rounded-full bg-secondary-container text-on-secondary-fixed font-bold text-xs disabled:opacity-50"
               >
-                Close
-              </button>
-              <button
-                onClick={() => {
-                  const j = selectedJob;
-                  setSelectedJob(null);
-                  onApplyJob(j);
-                }}
-                className="px-6 py-2 rounded-full bg-secondary-container text-on-secondary-fixed font-bold text-xs shadow-sm hover:bg-secondary-fixed-dim cursor-pointer"
-              >
-                Apply to this Role
+                {isClosed(selectedJob) ? 'Applications Closed' : 'Apply to this Role'}
               </button>
             </div>
           </div>

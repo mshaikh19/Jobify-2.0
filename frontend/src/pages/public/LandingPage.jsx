@@ -1,17 +1,54 @@
 import React, { useState } from 'react';
 import { mockCategories } from '../../data/mockData';
 import CustomSelect from '../../components/CustomSelect';
+import { CATEGORY_OPTIONS, LOCATION_OPTIONS } from '../../utils/jobSearch';
 
-export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate }) {
-  const [searchRole, setSearchRole] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState('all');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+export default function LandingPage({
+  jobs,
+  searchCriteria = {},
+  totalJobs = 0,
+  onSearch,
+  onSelectJob,
+  onApplyJob,
+  onNavigate,
+}) {
+  const [searchRole, setSearchRole] = useState(searchCriteria.q || '');
+  const [selectedLocation, setSelectedLocation] = useState(searchCriteria.location || 'all');
+  const [selectedCategory, setSelectedCategory] = useState(searchCriteria.category || 'all');
+
+  // App remounts this page keyed by the shared criteria, so the hero inputs
+  // always start from the same state used by Explore — no sync effect needed.
+
+  const submitSearch = (event) => {
+    event.preventDefault();
+    const criteria = {
+      q: searchRole.trim(),
+      location: selectedLocation,
+      category: selectedCategory,
+      page: 1,
+    };
+    if (onSearch) {
+      onSearch(criteria);
+    } else {
+      onNavigate('explore');
+    }
+  };
 
   const filteredJobs = jobs.filter(job => {
-    const matchesRole = !searchRole || job.title.toLowerCase().includes(searchRole.toLowerCase()) || job.company_name.toLowerCase().includes(searchRole.toLowerCase());
-    const matchesCategory = selectedCategory === 'all' || job.category.toLowerCase().includes(selectedCategory.toLowerCase());
+    const q = searchRole.trim().toLowerCase();
+    const matchesRole = !q ||
+      (job.title || '').toLowerCase().includes(q) ||
+      (job.company_name || '').toLowerCase().includes(q);
+    const matchesCategory = selectedCategory === 'all' ||
+      (job.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
     return matchesRole && matchesCategory;
   });
+
+  // Every number on this page is derived from live requisition data. Nothing is
+  // hard-coded so marketing claims cannot drift away from the source of truth.
+  const liveTotal = totalJobs || jobs.length;
+  const disclosedCount = jobs.filter(job => job.compensation_disclosed).length;
+  const verifiedCount = jobs.filter(job => job.company_verified).length;
 
   return (
     <div className="w-full flex flex-col min-h-screen">
@@ -45,18 +82,18 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
           {/* Main Headline */}
           <div className="max-w-3xl mx-auto text-center">
             <h1 className="font-display-hero text-3xl sm:text-5xl lg:text-6xl text-on-primary font-extrabold tracking-tight mb-4 leading-tight">
-              <span className="text-secondary-container inline-block">2,568+</span> jobs available.<br />
-              You can choose your dream job.
+              <span className="text-secondary-container inline-block">{liveTotal}</span> structured roles available.<br />
+              Find the one that fits your skills.
             </h1>
             <p className="font-body-lg text-base sm:text-lg text-primary-fixed-dim/90 max-w-2xl mx-auto mb-10 leading-relaxed">
-              Direct access to engineering leaders, design directors, and high-growth venture-backed teams with curated upfront compensation.
+              Real requisitions with must-have skills, screening questions and configured interview pipelines — published directly by hiring teams.
             </p>
           </div>
 
           {/* Hero Multi-Input Consolidated Search Bar */}
           <div className="max-w-4xl mx-auto bg-surface-container-lowest rounded-2xl md:rounded-full p-2.5 shadow-[0_20px_50px_-10px_rgba(0,27,14,0.35)]">
-            <form 
-              onSubmit={(e) => { e.preventDefault(); onNavigate('explore'); }}
+            <form
+              onSubmit={submitSearch}
               className="flex flex-col md:flex-row items-stretch md:items-center gap-2"
             >
               {/* Role input */}
@@ -90,12 +127,7 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                      value={selectedLocation}
                      onChange={setSelectedLocation}
                      placeholder="Any Location (Global / Remote)"
-                     options={[
-                       { value: 'all', label: 'Any Location (Global / Remote)' },
-                       { value: 'remote', label: 'Remote Only' },
-                       { value: 'san francisco', label: 'San Francisco, CA' },
-                       { value: 'new york', label: 'New York, NY' },
-                     ]}
+                     options={LOCATION_OPTIONS}
                    />
                  </div>
                </div>
@@ -113,12 +145,7 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                      value={selectedCategory}
                      onChange={setSelectedCategory}
                      placeholder="All Disciplines"
-                     options={[
-                       { value: 'all', label: 'All Disciplines' },
-                       { value: 'Engineering & Tech', label: 'Engineering & Tech' },
-                       { value: 'Data Science & AI', label: 'Data Science & AI' },
-                       { value: 'Product Management', label: 'Product Management' },
-                     ]}
+                     options={CATEGORY_OPTIONS}
                    />
                  </div>
                </div>
@@ -134,19 +161,23 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
             </form>
           </div>
 
-          {/* Trust Badges Under Search */}
+          {/* Sourced trust signals — only show verification when the employer record confirms it. */}
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 mt-8 text-on-primary">
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-lowest/10 backdrop-blur-sm">
               <span className="material-symbols-outlined text-secondary-container text-lg">verified</span>
-              <span className="text-xs font-semibold text-surface-container-lowest">98% Verified Employers</span>
+              <span className="text-xs font-semibold text-surface-container-lowest">
+                {verifiedCount} employer{verifiedCount === 1 ? '' : 's'} verified
+              </span>
             </div>
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-lowest/10 backdrop-blur-sm">
-              <span className="material-symbols-outlined text-secondary-container text-lg">bolt</span>
-              <span className="text-xs font-semibold text-surface-container-lowest">Direct Fast-Track Loops</span>
+              <span className="material-symbols-outlined text-secondary-container text-lg">payments</span>
+              <span className="text-xs font-semibold text-surface-container-lowest">
+                {disclosedCount} role{disclosedCount === 1 ? '' : 's'} with disclosed pay
+              </span>
             </div>
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container-lowest/10 backdrop-blur-sm">
-              <span className="material-symbols-outlined text-secondary-container text-lg">star</span>
-              <span className="text-xs font-semibold text-surface-container-lowest">4.9/5 Candidate Satisfaction</span>
+              <span className="material-symbols-outlined text-secondary-container text-lg">account_tree</span>
+              <span className="text-xs font-semibold text-surface-container-lowest">Structured hiring pipelines</span>
             </div>
           </div>
 
@@ -183,9 +214,7 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
               >
                 <span className="material-symbols-outlined text-secondary-container text-lg">{cat.icon}</span>
                 <span className="font-label-md text-xs font-semibold">{cat.name}</span>
-                <span className="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant text-[11px] font-bold">
-                  {cat.count}
-                </span>
+                <span className="material-symbols-outlined text-on-surface-variant/70 text-base">arrow_forward</span>
               </button>
             ))}
           </div>
@@ -202,22 +231,22 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                 Curated High-Trajectory Roles
               </div>
               <h3 className="font-headline-lg text-2xl sm:text-3xl text-on-primary font-bold">
-                Fast-track direct hiring with transparent offers.
+                Apply with the right skills, straight into the right pipeline.
               </h3>
               <p className="font-body-md text-sm sm:text-base text-primary-fixed-dim mt-2 leading-relaxed">
-                Every listing features fully verified compensation, upfront equity tranches, and direct access to founders or hiring VPs without intermediate recruiter spam.
+                Each requisition states the employer-sourced compensation, location and application deadline. Screening answers are evaluated against the team&apos;s own criteria — no guessed salary bands or invented badges.
               </p>
             </div>
 
-            {/* Metrics Counters */}
+            {/* Sourced counters */}
             <div className="grid grid-cols-2 gap-4 w-full lg:w-auto shrink-0">
               <div className="bg-surface-container-lowest/10 backdrop-blur-md rounded-2xl p-5 border border-surface-container-lowest/15">
-                <div className="font-headline-lg text-3xl text-secondary-container font-bold">4.2 Days</div>
-                <div className="font-body-sm text-xs text-surface-container-lowest/80 mt-1">Average Time-to-Offer</div>
+                <div className="font-headline-lg text-3xl text-secondary-container font-bold">{disclosedCount}</div>
+                <div className="font-body-sm text-xs text-surface-container-lowest/80 mt-1">Roles with disclosed pay</div>
               </div>
               <div className="bg-surface-container-lowest/10 backdrop-blur-md rounded-2xl p-5 border border-surface-container-lowest/15">
-                <div className="font-headline-lg text-3xl text-on-primary font-bold">100%</div>
-                <div className="font-body-sm text-xs text-surface-container-lowest/80 mt-1">Salary Disclosed Upfront</div>
+                <div className="font-headline-lg text-3xl text-on-primary font-bold">{verifiedCount}</div>
+                <div className="font-body-sm text-xs text-surface-container-lowest/80 mt-1">Verified employers</div>
               </div>
             </div>
           </div>
@@ -236,7 +265,7 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                 Recent Job Openings
               </h2>
               <p className="font-body-md text-sm text-on-surface-variant mt-1">
-                Showing {filteredJobs.length} verified executive positions open for application
+                Showing {filteredJobs.length} published requisition{filteredJobs.length === 1 ? '' : 's'} from the live listing
               </p>
             </div>
             
@@ -244,7 +273,7 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
               onClick={() => onNavigate('explore')}
               className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:text-secondary-container transition-colors"
             >
-              <span>View All 2,568+ Opportunities</span>
+              <span>View All {liveTotal} Opportunities</span>
               <span className="material-symbols-outlined text-lg">arrow_forward</span>
             </button>
           </div>
@@ -279,8 +308,18 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                   >
                     {job.title}
                   </h3>
-                  <p className="text-xs text-on-surface-variant font-medium mt-1">
-                    {job.company_name} • {job.location}
+                  <p className="text-xs text-on-surface-variant font-medium mt-1 flex flex-wrap items-center gap-1.5">
+                    <span>{job.company_name}</span>
+                    {job.company_verified && (
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-[10px] font-bold">
+                        <span className="material-symbols-outlined text-[11px]">verified</span>
+                        Verified employer
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-on-surface-variant/80 mt-1">
+                    {job.location}
+                    <span className="text-on-surface-variant/60"> · {job.location_source || 'Employer-provided'}</span>
                   </p>
                   <p className="text-xs text-on-surface-variant/80 mt-3 line-clamp-2 leading-relaxed">
                     {job.description}
@@ -290,9 +329,11 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
                 <div className="pt-6 mt-6 border-t border-surface-container-low flex items-center justify-between">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-on-surface-variant tracking-wider block">
-                      Compensation
+                      Compensation (employer-provided)
                     </span>
-                    <span className="text-xs font-extrabold text-primary">{job.salary_range}</span>
+                    <span className="text-xs font-extrabold text-primary">
+                      {job.salary_display || job.salary_range || 'Not disclosed'}
+                    </span>
                   </div>
 
                   <button

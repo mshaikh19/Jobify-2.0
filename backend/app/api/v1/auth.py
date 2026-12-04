@@ -278,4 +278,10 @@ async def verify_email(current_user: dict = Depends(get_current_user)):
 @router.post('/verify-company')
 async def verify_company(current_user: dict = Depends(get_current_user)):
     await db.users.update_one({'_id': ObjectId(current_user['id'])}, {'$set': {'company_verified': True}})
+    # Keep the verification claim on every existing requisition sourced from
+    # the employer record, so candidate-facing badges never go stale.
+    await db.jobs.update_many(
+        {'employer_id': current_user['id']},
+        {'$set': {'company_verified': True}},
+    )
     return {'company_verified': True}

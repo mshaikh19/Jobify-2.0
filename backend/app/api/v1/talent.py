@@ -5,7 +5,8 @@ using the deterministic TalentMatchingService so the most relevant
 candidates surface first.
 """
 
-from typing import List, Optional
+import re
+from typing import Any, List, Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Query
 from bson import ObjectId
 from app.core.database import db
@@ -21,6 +22,19 @@ from app.services.talent_matching import (
 router = APIRouter(prefix="/talent", tags=["Talent Pool"])
 
 
+def _parse_years_experience(value: Any) -> Optional[int]:
+    """Best-effort parse of free-text experience fields ("5 years", "3-6 yrs")."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return max(0, int(value))
+    text = str(value).strip().lower()
+    if not text or any(token in text for token in ("fresher", "entry", "graduate", "student")):
+        return 0 if text else None
+    match = re.search(r"(\d{1,2})", text)
+    return int(match.group(1)) if match else None
+
+
 def _job_profile_from_doc(doc: dict) -> JobProfile:
     return JobProfile(
         job_id=str(doc["_id"]),
@@ -30,6 +44,12 @@ def _job_profile_from_doc(doc: dict) -> JobProfile:
         requirements=doc.get("requirements") or [],
         location=doc.get("location", ""),
         employer_id=str(doc.get("employer_id", "")),
+        must_have_skills=doc.get("must_have_skills") or [],
+        nice_to_have_skills=doc.get("nice_to_have_skills") or [],
+        seniority=doc.get("seniority", ""),
+        min_experience_years=doc.get("min_experience_years"),
+        max_experience_years=doc.get("max_experience_years"),
+        work_arrangement=doc.get("work_arrangement", ""),
     )
 
 
@@ -45,6 +65,11 @@ def _candidate_profiles_from_docs(docs: List[dict]) -> List[CandidateProfile]:
                 bio=doc.get("bio"),
                 location=doc.get("location") or "",
                 role=doc.get("role", UserRole.JOB_SEEKER.value),
+                years_experience=_parse_years_experience(
+                    doc.get("total_experience") or doc.get("experience")
+                ),
+                headline=doc.get("headline") or "",
+                current_job_title=doc.get("current_job_title") or "",
             )
         )
     return candidates

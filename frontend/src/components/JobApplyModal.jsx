@@ -1,22 +1,59 @@
-import React, { useState } from 'react';
-import { uploadsAPI, applicationsAPI } from '../services/api';
+import React, { useEffect, useState } from 'react';
+import { uploadsAPI, applicationsAPI, jobsAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
+
+const formatDate = (value) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+function applicationBlocker(job) {
+  if (!job) return null;
+  if (job.status === 'draft' || job.status === 'paused') {
+    return 'This requisition is not currently accepting applications.';
+  }
+  if (job.status === 'closed') {
+    return 'This requisition has been closed for applications.';
+  }
+  if (job.application_deadline && new Date(job.application_deadline).getTime() < Date.now()) {
+    return `The application deadline (${formatDate(job.application_deadline)}) has passed.`;
+  }
+  return null;
+}
 
 export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) {
   const { showError, showSuccess } = useToast();
+  const [requisition, setRequisition] = useState(job);
   const [resumeFile, setResumeFile] = useState(null);
   const [resumeName, setResumeName] = useState(null);
   const [coverNote, setCoverNote] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [answers, setAnswers] = useState({});
+  const [answerErrors, setAnswerErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [profileErrors, setProfileErrors] = useState([]);
 
   const storedUser = localStorage.getItem('jobify_user');
   const user = storedUser ? JSON.parse(storedUser) : null;
 
+  // Always load the latest requisition: screening questions, deadlines and
+  // lifecycle state may have changed since the job card was rendered.
+  const jobId = job?.id;
+  useEffect(() => {
+    if (!isOpen || !jobId) return undefined;
+    let cancelled = false;
+    jobsAPI.get(jobId)
+      .then((res) => { if (!cancelled && res.data) setRequisition(res.data); })
+      .catch(() => { /* Keep the job card's data if the detail call fails. */ });
+    return () => { cancelled = true; };
+  }, [isOpen, jobId]);
+
   if (!isOpen || !job) return null;
 
-  // Validate user profile completeness before allowing application
+  const questions = requisition?.screening_questions || [];
+  const blocker = applicationBlocker(requisition);
+
   const validateProfile = () => {
     const errors = [];
     if (!user) {
@@ -35,9 +72,29 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
     if (!user.experience || user.experience.trim().length === 0) {
       errors.push('Experience level is missing from your profile.');
     }
-    if (!user.resume_url) {
+    if (!user.resume_url && !resumeFile) {
       errors.push('No resume on file. Please upload a resume before applying.');
     }
+    return errors;
+  };
+
+  const validateAnswers = () => {
+    const errors = {};
+    questions.forEach((question) => {
+      const value = String(answers[question.id] ?? '').trim();
+      if (question.required && !value) {
+        errors[question.id] = 'This question is required.';
+        return;
+      }
+      if (!value) return;
+      if (question.type === 'number' && Number.isNaN(Number(value))) {
+        errors[question.id] = 'Enter a number.';
+        return;
+      }
+      if (question.type === 'single_choice' && (question.options || []).length && !(question.options || []).includes(value)) {
+        errors[question.id] = 'Choose one of the provided options.';
+      }
+    });
     return errors;
   };
 
@@ -48,46 +105,92 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
     }
   };
 
+  const renderQuestionInput = (question) => {
+    const value = answers[question.id] ?? '';
+    const common = {
+      value,
+      onChange: (e) => setAnswers((prev) => ({ ...prev, [question.id]: e.target.value })),
+      className: `w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 ${
+        answerErrors[question.id] ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high'
+      }`,
+    };
+    if (question.type === 'single_choice') {
+      return (
+        <select {...common}>
+          <option value="">Select an option</option>
+          {(question.options || []).map((option) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
+      );
+    }
+    if (question.type === 'yes_no') {
+      return (
+        <div className="flex gap-2">
+          {['Yes', 'No'].map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setAnswers((prev) => ({ ...prev, [question.id]: option }))}
+              className={`px-4 py-2 rounded-full text-xs font-bold border transition-colors ${
+                value === option
+                  ? 'bg-primary text-secondary-container border-primary'
+                  : 'bg-surface-container-lowest text-on-surface-variant border-surface-container-high'
+              }`}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    return <input type={question.type === 'number' ? 'number' : 'text'} placeholder="Your answer" {...common} />;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (blocker) {
+      showError(blocker);
+      return;
+    }
 
-    // Run profile completeness validation first
-    const errors = validateProfile();
-    if (errors.length > 0) {
-      setProfileErrors(errors);
+    const profileIssues = validateProfile();
+    if (profileIssues.length > 0) {
+      setProfileErrors(profileIssues);
       return;
     }
     setProfileErrors([]);
 
-    if (!user) {
-      showError('You must be logged in to apply.');
+    const questionIssues = validateAnswers();
+    if (Object.keys(questionIssues).length > 0) {
+      setAnswerErrors(questionIssues);
       return;
     }
+    setAnswerErrors({});
 
-    setSubmitted(true);
-    setUploading(true);
-
+    setSubmitting(true);
     try {
       let resumeUrl = user.resume_url || null;
-
-      // Upload resume if a new file was selected
       if (resumeFile) {
         const uploadRes = await uploadsAPI.uploadResume(resumeFile);
         resumeUrl = uploadRes.data.resume_url;
       }
 
-      // Create application via backend API
       const appRes = await applicationsAPI.create({
-        job_id: job.id,
+        job_id: requisition.id,
         resume_url: resumeUrl,
         cover_letter: coverNote || '',
+        screening_answers: questions.map((question) => ({
+          question_id: question.id,
+          answer: String(answers[question.id] ?? '').trim(),
+        })),
       });
 
       const newApp = {
         ...appRes.data,
-        job_id: job.id,
-        job_title: job.title,
-        company_name: job.company_name,
+        job_id: requisition.id,
+        job_title: requisition.title,
+        company_name: requisition.company_name,
         cover_letter: coverNote || '',
         resume_url: resumeUrl,
         seeker_id: user.id,
@@ -96,89 +199,102 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
         status: 'applied',
       };
 
-      if (onApplySuccess) {
-        onApplySuccess(newApp);
-      }
-      showSuccess(`Application successfully submitted to ${job.company_name}!`);
+      onApplySuccess?.(newApp);
+      showSuccess(`Application successfully submitted to ${requisition.company_name}!`);
+      onClose();
     } catch (err) {
-      console.error('Application failed:', err);
       showError(err.response?.data?.detail || 'Application failed. Please try again.');
     } finally {
-      setSubmitted(false);
-      setUploading(false);
-      onClose();
+      setSubmitting(false);
     }
   };
 
+  const inputClass = (error) => `w-full px-3.5 py-2.5 rounded-xl border text-sm border-surface-container-high ${error ? 'border-rose-500' : ''}`;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/70 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-surface-container-lowest w-full max-w-xl rounded-2xl shadow-[0_24px_50px_-12px_rgba(20,48,34,0.3)] border border-surface-container-high overflow-hidden">
-        
+      <div className="bg-surface-container-lowest w-full max-w-xl rounded-2xl shadow-[0_24px_50px_-12px_rgba(20,48,34,0.3)] border border-surface-container-high overflow-hidden max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="bg-primary-container p-6 text-on-primary relative">
-          <button 
+        <div className="bg-primary-container p-6 text-on-primary relative shrink-0">
+          <button
             onClick={onClose}
             className="absolute top-5 right-5 text-on-primary-container hover:text-on-primary p-1 rounded-full hover:bg-surface-container-lowest/10 transition-colors"
           >
             <span className="material-symbols-outlined text-xl">close</span>
           </button>
-          
+
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-secondary-container text-xs font-bold uppercase tracking-wider mb-2">
-            <span className="material-symbols-outlined text-sm">bolt</span> Direct Fast-Track Application
+            <span className="material-symbols-outlined text-sm">account_tree</span> Application to configured pipeline
           </div>
-          <h2 className="font-headline-md text-xl font-bold text-on-primary">{job.title}</h2>
-          <p className="text-on-primary-container text-sm mt-0.5">{job.company_name} • {job.location}</p>
+          <h2 className="font-headline-md text-xl font-bold text-on-primary">{requisition?.title}</h2>
+          <p className="text-on-primary-container text-sm mt-0.5">
+            {requisition?.company_name} • {requisition?.location}
+          </p>
+          {requisition?.application_deadline && (
+            <p className="text-on-primary-container text-xs mt-1">
+              Apply by {formatDate(requisition.application_deadline)}
+            </p>
+          )}
         </div>
 
-        {/* Content Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {/* Profile Completeness Check */}
-          {profileErrors.length > 0 && (
-            <div className="mb-4 bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800 text-xs transition-all duration-300 ease-out animate-fadeIn">
-              <span className="material-symbols-outlined text-rose-600 text-base mr-2">error</span>
-              <span className="font-semibold block">Profile Incomplete — Cannot Apply</span>
-              <ul className="mt-1.5 list-disc list-inside text-rose-700 text-xs space-y-1">
-                {profileErrors.map((err, i) => (
-                  <li key={i}>{err}</li>
-                ))}
-              </ul>
-              <p className="mt-1.5 text-[10px] text-rose-600/80 font-bold">
-                Please complete your profile ({profileErrors.length} missing field{profileErrors.length > 1 ? 's' : ''}) before applying.
-              </p>
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto">
+          {blocker && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-900 text-xs">
+              <span className="material-symbols-outlined text-amber-700 text-base mr-2 align-middle">lock</span>
+              <span className="font-bold">{blocker}</span>
             </div>
           )}
 
-          {/* Applicant Info (from Profile) */}
+          {profileErrors.length > 0 && (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-rose-800 text-xs animate-fadeIn">
+              <span className="material-symbols-outlined text-rose-600 text-base mr-2">error</span>
+              <span className="font-semibold block">Profile Incomplete — Cannot Apply</span>
+              <ul className="mt-1.5 list-disc list-inside text-rose-700 space-y-1">
+                {profileErrors.map((err, i) => <li key={i}>{err}</li>)}
+              </ul>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                Applicant Name
-              </label>
-              <input 
-                type="text" 
-                disabled 
-                value={user ? user.full_name : 'Loading...'}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-sm border border-surface-container-high cursor-not-allowed"
-              />
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Applicant Name</label>
+              <input type="text" disabled value={user ? user.full_name : 'Loading...'} className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-sm border border-surface-container-high cursor-not-allowed" />
             </div>
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                Verified Email
-              </label>
-              <input 
-                type="email" 
-                disabled 
-                value={user ? user.email : 'Loading...'}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-sm border border-surface-container-high cursor-not-allowed"
-              />
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Verified Email</label>
+              <input type="email" disabled value={user ? user.email : 'Loading...'} className="w-full px-3.5 py-2.5 rounded-xl bg-surface-container-low text-on-surface text-sm border border-surface-container-high cursor-not-allowed" />
             </div>
           </div>
 
-          {/* Resume Upload Section */}
+          {/* Screening questions from the requisition */}
+          {questions.length > 0 && (
+            <section className="space-y-3 p-4 rounded-2xl bg-surface-container-low border border-surface-container-high">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-lg">quiz</span>
+                <div>
+                  <h3 className="text-sm font-bold text-primary">Screening questions</h3>
+                  <p className="text-[11px] text-on-surface-variant">
+                    Your answers are evaluated against this requisition&apos;s minimum criteria.
+                  </p>
+                </div>
+              </div>
+              {questions.map((question, index) => (
+                <div key={question.id || index}>
+                  <label className="block text-xs font-semibold text-on-surface mb-1.5">
+                    {index + 1}. {question.question} {question.required && <span className="text-rose-600">*</span>}
+                  </label>
+                  {renderQuestionInput(question)}
+                  {answerErrors[question.id] && (
+                    <p className="mt-1 text-[10px] font-bold text-rose-600">{answerErrors[question.id]}</p>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+
+          {/* Resume */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
-              Executive Resume / CV
-            </label>
+            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Resume / CV</label>
             <div className="flex items-center justify-between p-3.5 rounded-xl border-2 border-dashed border-surface-container-highest hover:border-primary/40 bg-surface-container-lowest transition-colors">
               <div className="flex items-center gap-3">
                 <span className="w-10 h-10 rounded-lg bg-primary-container/10 text-primary-container flex items-center justify-center">
@@ -191,64 +307,66 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
               </div>
               <label className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold text-primary cursor-pointer hover:bg-surface-container transition-colors">
                 <input type="file" accept=".pdf,.docx,.doc" onChange={handleResumeChange} className="hidden" />
-                {uploading ? (
-                  <div className="flex items-center gap-1.5">
-                    <div className="relative w-4 h-4">
-                      <svg className="animate-spin h-full w-full text-primary" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                      </svg>
-                    </div>
-                    <span className="text-xs font-bold text-primary">Uploading</span>
-                  </div>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-sm">upload</span>
-                    <span>Choose File</span>
-                  </>
-                )}
+                <span className="material-symbols-outlined text-sm">upload</span>
+                <span>Choose File</span>
               </label>
             </div>
           </div>
 
-          {/* Direct Note to Hiring Lead */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
-              Pitch / Brief Note to Hiring Manager <span className="text-on-surface-variant/70 font-normal">(Optional)</span>
+              Note to Hiring Team <span className="text-on-surface-variant/70 font-normal">(Optional)</span>
             </label>
             <textarea
               rows={3}
               value={coverNote}
               onChange={(e) => setCoverNote(e.target.value)}
-              placeholder="Highlight relevant architectural wins, systems scaled, or why this mission resonates..."
-              className="w-full px-4 py-2.5 rounded-xl border border-surface-container-high focus:outline-none focus:ring-2 focus:ring-primary/20 text-sm placeholder:text-outline bg-surface-container-lowest"
+              placeholder="Highlight relevant work and why this role fits..."
+              className={inputClass()}
             />
           </div>
 
-          {/* Salary Expectation alignment */}
-          <div className="p-3.5 rounded-xl bg-surface-container-low flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-secondary text-lg">verified</span>
-              <span className="text-xs font-semibold text-on-surface">Upfront Target Compensation</span>
+          {/* Sourced claims only */}
+          <div className="p-3.5 rounded-xl bg-surface-container-low space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-secondary text-lg">payments</span>
+                <span className="text-xs font-semibold text-on-surface">Compensation (employer-provided)</span>
+              </div>
+              <span className="text-xs font-bold text-primary">
+                {requisition?.salary_display || requisition?.salary_range || 'Not disclosed'}
+              </span>
             </div>
-            <span className="text-xs font-bold text-primary">{job.salary_range}</span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-secondary text-lg">distance</span>
+                <span className="text-xs font-semibold text-on-surface">Location</span>
+              </div>
+              <span className="text-xs text-on-surface-variant text-right">
+                {requisition?.location} · {requisition?.location_source || 'Employer-provided'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-secondary text-lg">verified</span>
+                <span className="text-xs font-semibold text-on-surface">Company verification</span>
+              </div>
+              <span className="text-xs font-bold text-on-surface-variant">
+                {requisition?.company_verified ? 'Confirmed' : 'Not confirmed'}
+              </span>
+            </div>
           </div>
 
-          {/* CTA Footer */}
           <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-full font-label-md text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
-            >
+            <button type="button" onClick={onClose} className="px-5 py-2.5 rounded-full text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
               Cancel
             </button>
             <button
               type="submit"
-              disabled={submitted || uploading || profileErrors.length > 0}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-label-md text-xs font-bold transition-all shadow-[0_4px_16px_rgba(204,242,26,0.35)] cursor-pointer"
+              disabled={Boolean(blocker) || submitting || profileErrors.length > 0}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold transition-all shadow-[0_4px_16px_rgba(204,242,26,0.35)] disabled:opacity-50"
             >
-              {submitted || uploading ? (
+              {submitting ? (
                 <>
                   <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
                   <span>Processing Application...</span>
@@ -256,7 +374,7 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
               ) : (
                 <>
                   <span className="material-symbols-outlined text-base">send</span>
-                  <span>Confirm & Send Application</span>
+                  <span>Confirm &amp; Send Application</span>
                 </>
               )}
             </button>

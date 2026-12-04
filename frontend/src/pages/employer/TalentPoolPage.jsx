@@ -50,10 +50,10 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
             Talent Sourcing Directory
           </span>
           <h1 className="font-headline-lg text-2xl sm:text-3xl text-primary font-bold mt-1">
-            Verified Executive Talent Pool
+            Candidate Talent Pool
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
-            Ranked candidates matched to your active job postings.
+            Candidates ranked against the structured skills in your requisitions.
           </p>
         </div>
 

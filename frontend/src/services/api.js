@@ -2,11 +2,29 @@ import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
+// FastAPI expects repeatable query keys (job_type=Full-Time&job_type=Contract).
+// axios' default serializer adds [] to array keys, so serialize explicitly.
+const serializeParams = (params = {}) => {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value === undefined || value === null || value === '') return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        if (item !== undefined && item !== null && item !== '') search.append(key, String(item));
+      });
+    } else {
+      search.append(key, String(value));
+    }
+  });
+  return search.toString();
+};
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
+  paramsSerializer: serializeParams,
 });
 
 // Attach JWT token to every request if present in localStorage
@@ -41,12 +59,22 @@ export const authAPI = {
 };
 
 export const jobsAPI = {
+  // `search` and `list` both return { items, pagination, sort, query, filters }.
+  search: (params) => api.get('/api/v1/jobs', { params }),
   list: (params) => api.get('/api/v1/jobs', { params }),
   get: (id) => api.get(`/api/v1/jobs/${id}`),
   create: (data) => api.post('/api/v1/jobs', data),
   update: (id, data) => api.put(`/api/v1/jobs/${id}`, data),
   remove: (id) => api.delete(`/api/v1/jobs/${id}`),
   myPostings: () => api.get('/api/v1/jobs/my/postings'),
+  updateStatus: (id, data) => api.patch(`/api/v1/jobs/${id}/status`, data),
+  duplicate: (id, data = {}) => api.post(`/api/v1/jobs/${id}/duplicate`, data),
+  pipeline: (id) => api.get(`/api/v1/jobs/${id}/pipeline`),
+  templates: () => api.get('/api/v1/jobs/templates'),
+  saveTemplate: (data) => api.post('/api/v1/jobs/templates', data),
+  createFromTemplate: (templateId, data) =>
+    api.post(`/api/v1/jobs/templates/${templateId}/create`, data),
+  deleteTemplate: (templateId) => api.delete(`/api/v1/jobs/templates/${templateId}`),
 };
 
 export const applicationsAPI = {

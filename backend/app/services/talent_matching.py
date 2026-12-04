@@ -17,7 +17,7 @@ and to swap in for an AI/ML model later.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable, List, Optional, Sequence
 
 
@@ -31,6 +31,35 @@ def _normalize(text: str) -> str:
 
 def _tokenize(text: str) -> List[str]:
     return [t for t in _normalize(text).split(" ") if t]
+
+
+def _dedupe(values: Iterable[str]) -> List[str]:
+    seen = set()
+    result: List[str] = []
+    for value in values:
+        if value not in seen:
+            seen.add(value)
+            result.append(value)
+    return result
+
+
+# Structured requisition skills are additive signals on top of the calibrated
+# legacy weights, so existing jobs (without structured fields) score unchanged.
+MUST_HAVE_BONUS = 12.0
+NICE_TO_HAVE_BONUS = 5.0
+EXPERIENCE_BONUS = 8.0
+SENIORITY_BONUS = 5.0
+ARRANGEMENT_BONUS = 3.0
+
+SENIORITY_YEARS = {
+    "intern": (0, 1),
+    "entry level": (0, 2),
+    "mid level": (2, 6),
+    "senior": (5, 10),
+    "lead": (7, 14),
+    "principal": (9, 30),
+    "executive": (12, 60),
+}
 
 
 @dataclass
@@ -51,6 +80,13 @@ class JobProfile:
     requirements: Sequence[str]
     location: str
     employer_id: str
+    # Structured requisition signals collected by the recruiter form.
+    must_have_skills: Sequence[str] = field(default_factory=tuple)
+    nice_to_have_skills: Sequence[str] = field(default_factory=tuple)
+    seniority: str = ""
+    min_experience_years: Optional[int] = None
+    max_experience_years: Optional[int] = None
+    work_arrangement: str = ""
 
 
 @dataclass
@@ -62,6 +98,9 @@ class CandidateProfile:
     bio: Optional[str]
     location: str
     role: str
+    years_experience: Optional[int] = None
+    headline: str = ""
+    current_job_title: str = ""
 
 
 @dataclass
@@ -188,6 +227,64 @@ class TalentMatchingService:
             return 0.6
         return 0.0
 
+    def _experience_match_score(
+        self, job: JobProfile, candidate: CandidateProfile
+    ) -> float:
+        """How well candidate years fit the requisition's experience range."""
+        if candidate.years_experience is None:
+            return 0.0
+        if job.min_experience_years is None and job.max_experience_years is None:
+            return 0.0
+        years = candidate.years_experience
+        if job.min_experience_years is not None and years < job.min_experience_years:
+            return 0.0
+        if job.max_experience_years is not None and years > job.max_experience_years:
+            # Overqualified candidates stay relevant but score below in-range ones.
+            return 0.4
+        return 1.0
+
+    def _seniority_match_score(
+        self, job: JobProfile, candidate: CandidateProfile
+    ) -> float:
+        """Match stated seniority against candidate years or title signals."""
+        if not job.seniority:
+            return 0.0
+        seniority = _normalize(job.seniority)
+        text_signals = _normalize(
+            " ".join([candidate.headline, candidate.current_job_title, candidate.bio or ""])
+        )
+        for level in SENIORITY_YEARS:
+            if level in text_signals:
+                return 1.0 if level == seniority else 0.0
+
+        if candidate.years_experience is not None and seniority in SENIORITY_YEARS:
+            low, high = SENIORITY_YEARS[seniority]
+            if low <= candidate.years_experience <= high:
+                return 1.0
+            # One band away still carries partial signal.
+            distance = min(
+                abs(candidate.years_experience - low),
+                abs(candidate.years_experience - high),
+            )
+            return 0.5 if distance <= 2 else 0.0
+        return 0.0
+
+    def _arrangement_match_score(
+        self, job: JobProfile, candidate: CandidateProfile
+    ) -> float:
+        """Reward candidates whose location fits the work arrangement."""
+        arrangement = _normalize(job.work_arrangement)
+        candidate_location = _normalize(candidate.location)
+        if not arrangement or not candidate_location:
+            return 0.0
+        if arrangement == "remote":
+            return 1.0 if "remote" in candidate_location else 0.0
+        if arrangement in ("on-site", "onsite"):
+            return 1.0 if self._location_match_score(job.location, candidate.location) >= 0.6 else 0.0
+        if arrangement == "hybrid":
+            return 1.0 if self._location_match_score(job.location, candidate.location) >= 0.6 else 0.0
+        return 0.0
+
     def rank_candidates(
         self,
         job: JobProfile,
@@ -207,17 +304,36 @@ class TalentMatchingService:
             coverage, matched_skills, matched_requirements = self._skills_coverage_score(
                 job.requirements, cand.skills
             )
+            must_coverage, must_matched, _ = self._skills_coverage_score(
+                job.must_have_skills, cand.skills
+            )
+            nice_coverage, nice_matched, _ = self._skills_coverage_score(
+                job.nice_to_have_skills, cand.skills
+            )
             jaccard = self._jaccard_similarity(job.requirements, cand.skills)
             text_score = self._text_overlap_score(job_text, cand.bio or "")
             category_score = self._category_match_score(job.category, cand)
             location_score = self._location_match_score(job.location, cand.location)
+            experience_score = self._experience_match_score(job, cand)
+            seniority_score = self._seniority_match_score(job, cand)
+            arrangement_score = self._arrangement_match_score(job, cand)
 
+            must_bonus = must_coverage * MUST_HAVE_BONUS
+            nice_bonus = nice_coverage * NICE_TO_HAVE_BONUS
+            experience_bonus = experience_score * EXPERIENCE_BONUS
+            seniority_bonus = seniority_score * SENIORITY_BONUS
+            arrangement_bonus = arrangement_score * ARRANGEMENT_BONUS
             score = (
                 coverage * 100 * self.config.skill_overlap_weight
                 + jaccard * 100 * self.config.jaccard_weight
                 + text_score * 100 * self.config.description_text_weight
                 + category_score * 100 * self.config.category_weight
                 + location_score * 100 * self.config.location_weight
+                + must_bonus
+                + nice_bonus
+                + experience_bonus
+                + seniority_bonus
+                + arrangement_bonus
             )
             score = round(min(max(score, 0.0), 100.0), 2)
 
@@ -231,8 +347,13 @@ class TalentMatchingService:
                         "description_text": round(text_score * 100 * self.config.description_text_weight, 2),
                         "category": round(category_score * 100 * self.config.category_weight, 2),
                         "location": round(location_score * 100 * self.config.location_weight, 2),
+                        "must_have": round(must_bonus, 2),
+                        "nice_to_have": round(nice_bonus, 2),
+                        "experience": round(experience_bonus, 2),
+                        "seniority": round(seniority_bonus, 2),
+                        "work_arrangement": round(arrangement_bonus, 2),
                     },
-                    matched_skills=matched_skills,
+                    matched_skills=_dedupe([*matched_skills, *must_matched, *nice_matched]),
                     matched_requirements=matched_requirements,
                 )
             )
