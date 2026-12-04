@@ -68,6 +68,38 @@ export const usersAPI = {
   seekers: () => api.get('/api/v1/auth/seekers'),
 };
 
+export const uploadsAPI = {
+  uploadAvatar: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/api/v1/uploads/avatar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  uploadResume: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/api/v1/uploads/resume', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+};
+
+export const talentAPI = {
+  matchForJob: (jobId, params = {}) =>
+    api.get(`/api/v1/talent/match/${jobId}`, { params }),
+};
+
+export const salaryAPI = {
+  tracks: () => api.get('/api/v1/salary/tracks'),
+  track: (id) => api.get(`/api/v1/salary/tracks/${id}`),
+  regions: () => api.get('/api/v1/salary/regions'),
+  benchmarks: (params = {}) => api.get('/api/v1/salary/benchmarks', { params }),
+  calculator: (params) => api.get('/api/v1/salary/calculator', { params }),
+  evaluateOffer: (data) => api.post('/api/v1/salary/evaluate-offer', data),
+  careerLadder: () => api.get('/api/v1/salary/career-ladder'),
+};
+
 export const messagesAPI = {
   getConversations: () => api.get('/api/v1/messages/conversations'),
   createConversation: (data) => api.post('/api/v1/messages/conversations', data),
@@ -78,4 +110,8 @@ export const messagesAPI = {
   getUnreadCount: (conversationId) =>
     api.get(`/api/v1/messages/conversations/${conversationId}/unread-count`),
   getTotalUnread: () => api.get('/api/v1/messages/unread-total'),
+};
+
+export const aiAPI = {
+  suggestSkills: (data) => api.post('/api/v1/ai/suggest-skills', data),
 };

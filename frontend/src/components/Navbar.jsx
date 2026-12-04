@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getUserAvatarUrl } from '../utils/avatar';
 
 export default function Navbar({ 
   currentRole, 
@@ -17,6 +18,7 @@ export default function Navbar({
 
   // Job Seeker 5 Primary Pages
   const seekerNavItems = [
+    { id: 'candidate_dashboard', label: 'Hub Overview', icon: 'dashboard' },
     { id: 'explore', label: 'Explore Jobs', icon: 'search' },
     { id: 'my_applications', label: 'My Applications', icon: 'send', badge: applicationsCount },
     { id: 'messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
@@ -33,7 +35,20 @@ export default function Navbar({
     { id: 'messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 }
   ];
 
-  const currentNavItems = currentRole === 'job_seeker' ? seekerNavItems : employerNavItems;
+  const currentNavItems = (currentRole === 'job_seeker' ? seekerNavItems : employerNavItems).filter(item => {
+    if (activeTab === 'onboarding') return false;
+    if (!isAuthenticated) {
+      if (currentRole === 'job_seeker') {
+        return item.id === 'explore' || item.id === 'career_salary';
+      }
+      return item.id === 'employer_dashboard';
+    }
+    if (activeTab !== 'landing') return true;
+    if (currentRole === 'job_seeker') {
+      return item.id === 'explore' || item.id === 'career_salary';
+    }
+    return item.id === 'employer_dashboard';
+  });
 
   const isTabActive = (itemId) => {
     if (activeTab === itemId) return true;
@@ -49,10 +64,10 @@ export default function Navbar({
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-surface/95 backdrop-blur-xl border-b border-surface-container-high/60 shadow-[0_1px_12px_rgba(20,48,34,0.04)]">
-      <div className="h-20 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="h-16 md:h-20 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 md:gap-4">
         
         {/* Brand Logo */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button 
             onClick={() => handleNavClick('landing')}
             className="flex items-center gap-2.5 text-left group focus:outline-none cursor-pointer"
@@ -69,19 +84,21 @@ export default function Navbar({
               </span>
             </div>
           </button>
+        </div>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden xl:flex items-center gap-1 bg-surface-container-low px-2 py-1.5 rounded-full border border-surface-container-high">
+        {/* Desktop Navigation Links (centered) */}
+        {currentNavItems.length > 0 && (
+          <nav className="hidden lg:flex items-center justify-center gap-1 bg-surface-container-low px-3 py-1.5 rounded-full border border-surface-container-high flex-1 max-w-5xl mx-4">
             {currentNavItems.map(item => {
               const active = isTabActive(item.id);
               return (
                 <button
                   key={item.id}
                   onClick={() => handleNavClick(item.id)}
-                  className={`relative px-3.5 py-1.5 rounded-full font-label-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`relative px-3 py-1.5 rounded-full font-label-md text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer ${
                     active 
                       ? 'bg-surface-container-lowest text-primary shadow-xs' 
-                      : 'text-on-surface-variant hover:text-primary'
+                      : 'text-on-surface-variant hover:text-primary hover:bg-surface-container-lowest/60'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -99,63 +116,57 @@ export default function Navbar({
                   )}
                 </button>
               );
-            })}
-
-            {/* Quick Link to Hub Overview if Candidate */}
-            {currentRole === 'job_seeker' && (
-              <button
-                onClick={() => handleNavClick('candidate_dashboard')}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'candidate_dashboard'
-                    ? 'bg-surface-container-lowest text-primary shadow-xs'
-                    : 'text-on-surface-variant hover:text-primary'
-                }`}
-              >
-                Hub Overview
-              </button>
-            )}
+            }            )}
           </nav>
-        </div>
+        )}
 
-        {/* Role & Workspace Switcher + CTAs */}
-        <div className="flex items-center gap-3">
-          
-          {/* Quick Perspective Switcher */}
-          <div className="hidden sm:flex items-center gap-1 px-2 py-1 bg-surface-container rounded-full text-xs border border-surface-container-high">
-            <span className="text-[11px] text-on-surface-variant px-1 font-medium">Role:</span>
-            <button
-              onClick={() => {
-                setRole('job_seeker');
-                if (activeTab.startsWith('employer_') || activeTab === 'ats_pipeline' || activeTab === 'talent_pool') {
-                  setActiveTab('explore');
-                }
-              }}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                currentRole === 'job_seeker' 
-                  ? 'bg-primary text-secondary-container shadow-xs' 
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Candidate
-            </button>
-            <button
-              onClick={() => {
-                setRole('employer');
-                if (activeTab === 'explore' || activeTab === 'my_applications' || activeTab === 'saved_jobs' || activeTab === 'candidate_dashboard') {
-                  setActiveTab('employer_dashboard');
-                }
-              }}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                currentRole === 'employer' 
-                  ? 'bg-primary text-secondary-container shadow-xs' 
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              Employer
-            </button>
-          </div>
+          {/* Role & Workspace Switcher + CTAs */}
+          <div className="flex items-center gap-3">
+            
+            {/* Quick Perspective Switcher - only when not authenticated */}
+            {!isAuthenticated && (
+              <div className="hidden sm:flex items-center gap-1 px-2 py-1 bg-surface-container rounded-full text-xs border border-surface-container-high">
+                <span className="text-[11px] text-on-surface-variant px-1 font-medium">Role:</span>
+                <button
+                    onClick={() => {
+                      setRole('job_seeker');
+                      localStorage.setItem('jobify_form_role', 'job_seeker');
+                      localStorage.removeItem('jobify_onboarding_step');
+                      localStorage.removeItem('jobify_onboarding_form');
+                      if (activeTab.startsWith('employer_') || activeTab === 'ats_pipeline' || activeTab === 'talent_pool') {
+                        setActiveTab('explore');
+                      }
+                    }}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    currentRole === 'job_seeker' 
+                      ? 'bg-primary text-secondary-container shadow-xs' 
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Candidate
+                </button>
+                <button
+                    onClick={() => {
+                      setRole('employer');
+                      localStorage.setItem('jobify_form_role', 'employer');
+                      localStorage.removeItem('jobify_onboarding_step');
+                      localStorage.removeItem('jobify_onboarding_form');
+                      if (activeTab === 'explore' || activeTab === 'my_applications' || activeTab === 'saved_jobs' || activeTab === 'candidate_dashboard') {
+                        setActiveTab('employer_dashboard');
+                      }
+                    }}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    currentRole === 'employer' 
+                      ? 'bg-primary text-secondary-container shadow-xs' 
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Employer
+                </button>
+              </div>
+            )}
 
-          {/* Action CTAs */}
+            {/* Action CTAs */}
           {currentRole === 'employer' ? (
             <button
               onClick={onOpenPostJob}
@@ -182,9 +193,12 @@ export default function Navbar({
                 <span className="text-[10px] text-on-surface-variant font-medium capitalize">{user.role.replace('_', ' ')}</span>
               </div>
               <img
-                src={user.resume_url || (user.role === 'job_seeker' ? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80' : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80')}
+                src={getUserAvatarUrl(user)}
                 alt="Profile"
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-primary/10 cursor-pointer"
+                onError={(e) => {
+                  e.currentTarget.src = getUserAvatarUrl({ ...user, avatar_url: null });
+                }}
+                className="w-8 h-8 rounded-full object-contain ring-2 ring-primary/10 cursor-pointer bg-surface-container-low"
               />
               <button
                 onClick={onLogout}
@@ -207,7 +221,7 @@ export default function Navbar({
           {/* Mobile Hamburger Toggle Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="xl:hidden p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
+            className="lg:hidden p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-2xl">
               {mobileMenuOpen ? 'close' : 'menu'}
@@ -217,20 +231,12 @@ export default function Navbar({
       </div>
 
       {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div className="xl:hidden bg-surface-container-lowest border-b border-surface-container-high shadow-xl p-4 animate-fadeIn">
+        {mobileMenuOpen && (
+          <div className="lg:hidden bg-surface-container-lowest border-b border-surface-container-high shadow-xl p-4 animate-fadeIn">
           <div className="flex items-center justify-between pb-3 mb-3 border-b border-surface-container-low">
             <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
               {currentRole === 'job_seeker' ? 'Job Seeker Navigation' : 'Employer Navigation'}
             </span>
-            <div className="flex items-center gap-1 text-xs">
-              <button
-                onClick={() => setRole(currentRole === 'job_seeker' ? 'employer' : 'job_seeker')}
-                className="text-xs font-bold text-primary underline"
-              >
-                Switch to {currentRole === 'job_seeker' ? 'Employer' : 'Candidate'}
-              </button>
-            </div>
           </div>
 
           <div className="space-y-1">
@@ -258,17 +264,7 @@ export default function Navbar({
                   )}
                 </button>
               );
-            })}
-
-            {currentRole === 'job_seeker' && (
-              <button
-                onClick={() => handleNavClick('candidate_dashboard')}
-                className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:bg-surface-container-low"
-              >
-                <span className="material-symbols-outlined text-lg">dashboard</span>
-                <span>Candidate Hub Overview</span>
-              </button>
-            )}
+            }            )}
           </div>
         </div>
       )}

@@ -2,18 +2,23 @@ import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import JobApplyModal from './components/JobApplyModal';
 import PostJobModal from './components/PostJobModal';
-import LandingPage from './pages/LandingPage';
-import AuthPage from './pages/AuthPage';
-import ExploreJobsPage from './pages/ExploreJobsPage';
-import MyApplicationsPage from './pages/MyApplicationsPage';
-import MessagesPage from './pages/MessagesPage';
-import SavedJobsPage from './pages/SavedJobsPage';
-import CareerSalaryPage from './pages/CareerSalaryPage';
-import CandidateDashboardPage from './pages/CandidateDashboardPage';
-import EmployerDashboardPage from './pages/EmployerDashboardPage';
-import EmployerJobsPage from './pages/EmployerJobsPage';
-import AtsPipelinePage from './pages/AtsPipelinePage';
-import TalentPoolPage from './pages/TalentPoolPage';
+import LandingPage from './pages/public/LandingPage';
+import AuthPage from './pages/auth/AuthPage';
+import OnboardingPage from './pages/Onboarding/OnboardingPage';
+import ExploreJobsPage from './pages/jobs/ExploreJobsPage';
+import SavedJobsPage from './pages/jobs/SavedJobsPage';
+import CareerSalaryPage from './pages/career/CareerSalaryPage';
+import MyApplicationsPage from './pages/candidate/MyApplicationsPage';
+import CandidateDashboardPage from './pages/candidate/CandidateDashboardPage';
+import EmployerDashboardPage from './pages/employer/EmployerDashboardPage';
+import EmployerJobsPage from './pages/employer/EmployerJobsPage';
+import AtsPipelinePage from './pages/employer/AtsPipelinePage';
+import TalentPoolPage from './pages/employer/TalentPoolPage';
+import MessagesPage from './pages/messages/MessagesPage';
+import CandidateMessagesPage from './pages/candidate/CandidateMessagesPage';
+import ApplicationsTrackerPage from './pages/candidate/ApplicationsTrackerPage';
+import SalaryIntelligencePage from './pages/career/SalaryIntelligencePage';
+import { ToastProvider } from './context/ToastContext';
 import { authAPI, jobsAPI, applicationsAPI, savedJobsAPI } from './services/api';
 
 export default function App() {
@@ -35,20 +40,43 @@ export default function App() {
     localStorage.setItem('jobify_active_tab', activeTab);
   }, [activeTab]);
   useEffect(() => {
-    const token = localStorage.getItem('jobify_token');
-    const storedUser = localStorage.getItem('jobify_user');
-    if (token && storedUser) {
+    const bootstrap = async () => {
+      const token = localStorage.getItem('jobify_token');
+      const storedUser = localStorage.getItem('jobify_user');
+      if (!token || !storedUser) return;
       try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
+        const cached = JSON.parse(storedUser);
+        setUser(cached);
         setIsAuthenticated(true);
+        setRole(cached.role);
+
+        const meRes = await authAPI.me();
+        const userData = meRes.data;
+        localStorage.setItem('jobify_user', JSON.stringify(userData));
+        setUser(userData);
         setRole(userData.role);
+
+        if (!userData.onboarding_complete) {
+          setActiveTab('onboarding');
+          return;
+        }
+
+        const currentTab = localStorage.getItem('jobify_active_tab') || activeTab;
+        if (currentTab === 'onboarding' || currentTab === 'auth' || currentTab === 'landing') {
+          setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
+        }
         fetchDashboardData(userData.role);
       } catch (e) {
         localStorage.removeItem('jobify_token');
         localStorage.removeItem('jobify_user');
+        setUser(null);
+        setIsAuthenticated(false);
+        setRole('job_seeker');
+        setActiveTab('auth');
       }
-    }
+    };
+    bootstrap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Fetch all dashboard data from backend based on role
@@ -58,10 +86,30 @@ export default function App() {
       if (role === 'employer') {
         // Fetch employer's own job postings
         const jobsRes = await jobsAPI.myPostings();
-        setJobs(jobsRes.data || []);
+        const employerJobs = jobsRes.data || [];
 
-        // Fetch applications for employer's jobs
-        const employerJobIds = (jobsRes.data || []).map(j => j.id);
+        // Compute live applicant counts per job from applications
+        const employerJobIds = employerJobs.map(j => j.id);
+        const applicantCounts = {};
+        for (const jobId of employerJobIds) {
+          try {
+            const appsRes = await applicationsAPI.byJob(jobId);
+            applicantCounts[jobId] = (appsRes.data || []).length;
+          } catch (e) {
+            console.warn(`Failed to fetch applications for job ${jobId}`, e);
+            applicantCounts[jobId] = 0;
+          }
+        }
+
+        // Attach dynamic applicant counts to each job object
+        const jobsWithCounts = employerJobs.map(j => ({
+          ...j,
+          applicant_count: applicantCounts[j.id] ?? 0,
+        }));
+
+        setJobs(jobsWithCounts);
+
+        // Flat list of all applications for the ATS pipeline / dashboard
         const allApps = [];
         for (const jobId of employerJobIds) {
           try {
@@ -116,13 +164,7 @@ export default function App() {
   const handleApplySuccess = async (newApp) => {
     try {
       setLoading(true);
-      const response = await applicationsAPI.create({
-        job_id: newApp.job_id,
-        resume_url: newApp.resume_url,
-        cover_letter: newApp.cover_letter,
-      });
-      const newAppData = response.data;
-      setApplications([newAppData, ...applications]);
+      setApplications([newApp, ...applications]);
       showToast(`Application successfully submitted to ${newApp.company_name}!`);
       if (currentRole === 'job_seeker') {
         const savedRes = await savedJobsAPI.list();
@@ -185,8 +227,10 @@ export default function App() {
   const handleJobCreated = async (jobData) => {
     try {
       setLoading(true);
-      const requirements = jobData.requirements
-        ? jobData.requirements.split('\n').filter(r => r.trim().length > 0)
+      const requirements = Array.isArray(jobData.requirements)
+        ? jobData.requirements.filter(r => String(r).trim().length > 0)
+        : jobData.requirements
+          ? String(jobData.requirements).split('\n').filter(r => r.trim().length > 0)
         : [];
 
       const response = await jobsAPI.create({
@@ -247,6 +291,12 @@ export default function App() {
     setUser(userData);
     setIsAuthenticated(true);
     setRole(userData.role);
+
+    if (userData.redirectToOnboarding || !userData.onboarding_complete) {
+      setActiveTab('onboarding');
+      return;
+    }
+
     showToast(`Welcome ${userData.full_name}!`);
     fetchDashboardData(userData.role);
     setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
@@ -266,19 +316,12 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-on-surface font-body-md selection:bg-secondary-container selection:text-on-secondary-fixed">
-      
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-primary text-secondary-container shadow-2xl border border-secondary-container/20 text-xs font-bold animate-bounce">
-          <span className="material-symbols-outlined text-lg">check_circle</span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Global Navigation Bar */}
-      <Navbar
-        currentRole={currentRole}
+    <ToastProvider>
+      <div className="min-h-screen bg-background text-on-surface font-body-md selection:bg-secondary-container selection:text-on-secondary-fixed">
+        
+        {/* Global Navigation Bar */}
+        <Navbar
+          currentRole={currentRole}
         setRole={(role) => {
           setRole(role);
           if (role === 'employer' && (activeTab === 'candidate_dashboard' || activeTab === 'my_applications' || activeTab === 'saved_jobs')) {
@@ -355,6 +398,11 @@ export default function App() {
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
+        {activeTab === 'salary_intelligence' && (
+          <SalaryIntelligencePage
+            onNavigate={(tab) => setActiveTab(tab)}
+          />
+        )}
 
         {/* Candidate Dashboard Overview */}
         {activeTab === 'candidate_dashboard' && (
@@ -373,6 +421,21 @@ export default function App() {
             onLoginSuccess={handleLoginSuccess}
             isAuthenticated={isAuthenticated}
             user={user}
+          />
+        )}
+
+        {/* Onboarding Page */}
+        {activeTab === 'onboarding' && (
+          <OnboardingPage
+            onComplete={(userData) => {
+              setUser(userData);
+              setIsAuthenticated(true);
+              setRole(userData.role);
+
+              // Onboarding has been saved successfully; always enter the dashboard.
+              setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
+              fetchDashboardData(userData.role);
+            }}
           />
         )}
 
@@ -405,6 +468,7 @@ export default function App() {
 
         {activeTab === 'talent_pool' && (
           <TalentPoolPage
+            jobs={jobs}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -424,6 +488,7 @@ export default function App() {
         onJobCreated={handleJobCreated}
       />
 
-    </div>
+      </div>
+    </ToastProvider>
   );
 }

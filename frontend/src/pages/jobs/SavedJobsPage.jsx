@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 
 export default function SavedJobsPage({ savedJobs, onRemoveSaved, onApplyJob, onNavigate }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -152,15 +153,16 @@ export default function SavedJobsPage({ savedJobs, onRemoveSaved, onApplyJob, on
             ))}
           </div>
 
-          <select
+          <CustomSelect
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="px-3 py-1.5 rounded-full bg-surface-container-low text-xs font-bold text-on-surface-variant border border-surface-container-high focus:outline-none cursor-pointer"
-          >
-            <option value="recent">Sort: Recently Saved</option>
-            <option value="salary">Sort: Compensation</option>
-            <option value="company">Sort: Company Name</option>
-          </select>
+            onChange={setSortBy}
+            placeholder="Sort: Recently Saved"
+            options={[
+              { value: 'recent', label: 'Sort: Recently Saved' },
+              { value: 'salary', label: 'Sort: Compensation' },
+              { value: 'company', label: 'Sort: Company Name' },
+            ]}
+          />
         </div>
       </div>
 

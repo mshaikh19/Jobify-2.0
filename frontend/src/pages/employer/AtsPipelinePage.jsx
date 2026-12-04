@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import CustomSelect from '../../components/CustomSelect';
 
 export default function AtsPipelinePage({ applications, onUpdateStatus, onNavigate }) {
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('all');
@@ -38,16 +39,15 @@ export default function AtsPipelinePage({ applications, onUpdateStatus, onNaviga
         {/* Filter by Role */}
         <div className="flex items-center gap-2">
           <label className="text-xs font-bold text-on-surface-variant">Requisition:</label>
-          <select
+          <CustomSelect
             value={selectedRoleFilter}
-            onChange={(e) => setSelectedRoleFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-surface-container-high text-xs bg-surface-container-lowest font-medium focus:outline-none"
-          >
-            <option value="all">All Active Roles ({applications.length})</option>
-            {uniqueRoles.map(role => (
-              <option key={role} value={role}>{role}</option>
-            ))}
-          </select>
+            onChange={setSelectedRoleFilter}
+            placeholder="All Active Roles"
+            options={[
+              { value: 'all', label: `All Active Roles (${applications.length})` },
+              ...uniqueRoles.map(role => ({ value: role, label: role })),
+            ]}
+          />
         </div>
       </div>
 
@@ -97,17 +97,18 @@ export default function AtsPipelinePage({ applications, onUpdateStatus, onNaviga
                     {/* Stage Transition Selector matching ApplicationStatusUpdate */}
                     <div className="pt-2 border-t border-surface-container-low flex items-center justify-between text-[10px]">
                       <span className="text-on-surface-variant font-medium">Stage:</span>
-                      <select
+                      <CustomSelect
                         value={app.status}
-                        onChange={(e) => onUpdateStatus(app.id, e.target.value)}
-                        className="bg-surface-container-low px-2 py-1 rounded-md font-bold text-primary focus:outline-none cursor-pointer"
-                      >
-                        <option value="applied">Applied</option>
-                        <option value="reviewed">Under Review</option>
-                        <option value="interviewing">Interview Loop</option>
-                        <option value="accepted">Offer Extended</option>
-                        <option value="rejected">Archived</option>
-                      </select>
+                        onChange={(v) => onUpdateStatus(app.id, v)}
+                        placeholder="Stage"
+                        options={[
+                          { value: 'applied', label: 'Applied' },
+                          { value: 'reviewed', label: 'Under Review' },
+                          { value: 'interviewing', label: 'Interview Loop' },
+                          { value: 'accepted', label: 'Offer Extended' },
+                          { value: 'rejected', label: 'Archived' },
+                        ]}
+                      />
                     </div>
                   </div>
                 ))}

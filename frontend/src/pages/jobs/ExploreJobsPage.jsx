@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import CustomSelect from '../../components/CustomSelect';
 
 export default function ExploreJobsPage({
   jobs,
@@ -84,7 +85,7 @@ export default function ExploreJobsPage({
   };
 
   return (
-    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6 animate-fadeIn">
+    <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6 animate-fadeIn">
       {/* Top Header & Search Bar */}
       <div>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
@@ -102,11 +103,11 @@ export default function ExploreJobsPage({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
             {onNavigate && (
               <button
                 onClick={() => onNavigate("saved_jobs")}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-bold text-primary transition-colors border border-surface-container-high"
+                className="w-full sm:auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-bold text-primary transition-colors border border-surface-container-high"
               >
                 <span className="material-symbols-outlined text-sm text-secondary">
                   bookmark
@@ -115,7 +116,7 @@ export default function ExploreJobsPage({
               </button>
             )}
 
-            <span className="px-3 py-1.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold">
+            <span className="w-full sm:auto px-3 py-1.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold text-center">
               {filtered.length} Active Positions
             </span>
           </div>
@@ -144,8 +145,8 @@ export default function ExploreJobsPage({
         </div>
 
         {/* Quick Location & Salary Bar */}
-        <div className="flex items-center justify-between gap-3 mt-3 overflow-x-auto pb-1">
-          <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mt-3 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 text-xs flex-wrap">
             <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider pr-1 shrink-0">
               Metro:
             </span>
@@ -159,7 +160,7 @@ export default function ExploreJobsPage({
               <button
                 key={loc.id}
                 onClick={() => setSelectedLocation(loc.id)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
                   selectedLocation === loc.id
                     ? "bg-primary text-secondary-container shadow-xs"
                     : "bg-surface-container-low text-on-surface-variant hover:text-on-surface"
@@ -170,129 +171,103 @@ export default function ExploreJobsPage({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider hidden sm:inline">
               Min Comp:
             </span>
-            <select
+            <CustomSelect
               value={minSalary}
-              onChange={(e) => setMinSalary(e.target.value)}
-              className="px-3 py-1 rounded-full bg-surface-container-low text-xs font-bold text-primary border border-surface-container-high focus:outline-none cursor-pointer"
-            >
-              <option value="0">All Ranges</option>
-              <option value="180">$180k+ / yr</option>
-              <option value="200">$200k+ / yr</option>
-              <option value="250">$250k+ / yr</option>
-            </select>
+              onChange={setMinSalary}
+              placeholder="All Ranges"
+              options={[
+                { value: '0', label: 'All Ranges' },
+                { value: '180', label: '$180k+ / yr' },
+                { value: '200', label: '$200k+ / yr' },
+                { value: '250', label: '$250k+ / yr' },
+              ]}
+            />
           </div>
         </div>
       </div>
 
-      {/* Main Grid: Sidebar Filters + Job Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Filters Sidebar (4 Cols) */}
-        <div className="lg:col-span-4 bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs space-y-6">
-          <div className="flex items-center justify-between pb-4 border-b border-surface-container-low">
-            <span className="font-headline-sm text-sm font-bold text-primary flex items-center gap-1.5">
-              <span className="material-symbols-outlined text-lg">tune</span>{" "}
-              Filters
-            </span>
-            {(selectedCategory !== "all" ||
-              selectedType !== "all" ||
-              selectedLocation !== "all" ||
-              minSalary !== "0" ||
-              searchQuery) && (
-              <button
-                onClick={() => {
-                  setSelectedCategory("all");
-                  setSelectedType("all");
-                  setSelectedLocation("all");
-                  setMinSalary("0");
-                  setSearchQuery("");
-                }}
-                className="text-xs font-bold text-primary hover:underline cursor-pointer"
-              >
-                Reset All
-              </button>
-            )}
-          </div>
-
-          {/* Discipline Category */}
+      {/* Horizontal Filter Bar */}
+      <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-5 border border-surface-container-high/80 shadow-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
-              Functional Discipline
-            </label>
-            <div className="space-y-1.5">
-              {[
-                { id: "all", label: "All Disciplines" },
-                { id: "Engineering & Tech", label: "Engineering & Tech" },
-                { id: "UI/UX Design", label: "UI/UX Design" },
-                { id: "Product Management", label: "Product Management" },
-                { id: "Data Science & AI", label: "Data Science & AI" },
-                { id: "Cybersecurity & Infra", label: "Cybersecurity & Infra" },
-                { id: "Marketing & Growth", label: "Marketing & Growth" },
-              ].map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    selectedCategory === cat.id
-                      ? "bg-primary-container text-on-primary"
-                      : "text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
-                  }`}
-                >
-                  <span>{cat.label}</span>
-                  {selectedCategory === cat.id && (
-                    <span className="material-symbols-outlined text-sm text-secondary-container">
-                      check
-                    </span>
-                  )}
-                </button>
-              ))}
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Role or Keyword</label>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-container-low border border-surface-container-high focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+              <span className="material-symbols-outlined text-on-surface-variant text-base">search</span>
+              <input type="text" placeholder="e.g. Staff Distributed, AI Researcher" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="flex-1 bg-transparent text-sm text-on-surface focus:outline-none placeholder:text-outline" />
             </div>
           </div>
-
-          {/* Employment Type */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
-              Employment Arrangement
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {["all", "Full-Time", "Remote", "Contract", "Part-Time"].map(
-                (type) => (
-                  <button
-                    key={type}
-                    onClick={() => setSelectedType(type)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      selectedType === type
-                        ? "bg-secondary-container text-on-secondary-fixed shadow-xs"
-                        : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"
-                    }`}
-                  >
-                    {type === "all" ? "All Types" : type}
-                  </button>
-                ),
-              )}
-            </div>
-          </div>
-
-          {/* Trust Guarantee Box */}
-          <div className="p-4 rounded-xl bg-surface-container-low border border-surface-container-high/60 space-y-2">
-            <div className="flex items-center gap-2 text-primary font-bold text-xs">
-              <span className="material-symbols-outlined text-base text-secondary">
-                verified_user
-              </span>
-              Compensation Transparency
-            </div>
-            <p className="text-[11px] text-on-surface-variant leading-relaxed">
-              100% of jobs posted on Jobify 2.0 require disclosed salary
-              brackets and equity ranges to protect candidate velocity.
-            </p>
-          </div>
+           <div>
+             <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Location</label>
+             <CustomSelect
+               value={selectedLocation}
+               onChange={setSelectedLocation}
+               placeholder="Any Location (Global / Remote)"
+               options={[
+                 { value: 'all', label: 'Any Location (Global / Remote)' },
+                 { value: 'remote', label: 'Remote Only' },
+                 { value: 'san francisco', label: 'San Francisco' },
+                 { value: 'new york', label: 'New York' },
+                 { value: 'seattle', label: 'Seattle' },
+               ]}
+             />
+           </div>
+           <div>
+             <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Category</label>
+             <CustomSelect
+               value={selectedCategory}
+               onChange={setSelectedCategory}
+               placeholder="All Disciplines"
+               options={[
+                 { value: 'all', label: 'All Disciplines' },
+                 { value: 'Engineering & Tech', label: 'Engineering & Tech' },
+                 { value: 'UI/UX Design', label: 'UI/UX Design' },
+                 { value: 'Product Management', label: 'Product Management' },
+                 { value: 'Data Science & AI', label: 'Data Science & AI' },
+                 { value: 'Cybersecurity & Infra', label: 'Cybersecurity & Infra' },
+                 { value: 'Marketing & Growth', label: 'Marketing & Growth' },
+               ]}
+             />
+           </div>
+           <div className="flex flex-col sm:flex-row items-end gap-2 sm:items-end sm:gap-2">
+             <button onClick={() => {}} className="w-full sm:flex-1 inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-secondary-container text-sm font-bold shadow-xs hover:bg-primary/90 transition-colors cursor-pointer">
+               <span className="material-symbols-outlined text-base">search</span>
+               Search Jobs
+             </button>
+             {(selectedCategory !== "all" || selectedType !== "all" || selectedLocation !== "all" || minSalary !== "0" || searchQuery) && (
+               <button onClick={() => { setSelectedCategory("all"); setSelectedType("all"); setSelectedLocation("all"); setMinSalary("0"); setSearchQuery(""); }} className="w-full sm:auto px-3 py-2.5 rounded-xl text-xs font-bold text-primary hover:bg-surface-container-low cursor-pointer">Reset</button>
+             )}
+           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-surface-container-low">
+          <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider shrink-0">Type:</span>
+          {["all", "Full-Time", "Remote", "Contract", "Part-Time"].map((type) => (
+            <button key={type} onClick={() => setSelectedType(type)} className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 ${selectedType === type ? "bg-secondary-container text-on-secondary-fixed shadow-xs" : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"}`}>
+              {type === "all" ? "All Types" : type}
+            </button>
+          ))}
+           <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider shrink-0 ml-2">Min Comp:</span>
+           <div className="w-full sm:w-28">
+             <CustomSelect
+               value={minSalary}
+               onChange={setMinSalary}
+               placeholder="All Ranges"
+               options={[
+                 { value: '0', label: 'All Ranges' },
+                 { value: '180', label: '$180k+' },
+                 { value: '200', label: '$200k+' },
+                 { value: '250', label: '$250k+' },
+               ]}
+             />
+           </div>
+        </div>
+      </div>
 
-        {/* Job Cards Stream (8 Cols) */}
-        <div className="lg:col-span-8 space-y-4">
+      {/* Job Cards Stream (full width) */}
+      <div className="space-y-4">
           {filtered.length === 0 ? (
             <div className="bg-surface-container-lowest rounded-2xl p-12 text-center border border-surface-container-high shadow-xs">
               <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">
@@ -328,9 +303,15 @@ export default function ExploreJobsPage({
                     {/* Role Title & Details */}
                     <div className="flex items-start gap-4">
                       <img
-                        src={job.logo}
+                        src={
+                          job.logo ||
+                          `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                        }
                         alt={job.company_name}
-                        className="w-13 h-13 rounded-xl object-cover ring-1 ring-surface-container-high shrink-0"
+                        onError={(e) => {
+                          e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                        }}
+                        className="w-13 h-13 rounded-xl object-contain ring-1 ring-surface-container-high shrink-0 bg-surface-container-low"
                       />
                       <div>
                         <div className="flex items-center gap-2 flex-wrap mb-1">
@@ -441,7 +422,6 @@ export default function ExploreJobsPage({
             })
           )}
         </div>
-      </div>
 
       {/* Role Details Modal Drawer */}
       {selectedJob && (
@@ -450,9 +430,15 @@ export default function ExploreJobsPage({
             <div className="bg-primary-container p-6 text-on-primary flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
                 <img
-                  src={selectedJob.logo}
+                  src={
+                    selectedJob.logo ||
+                    `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(selectedJob.company_name || selectedJob.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                  }
                   alt={selectedJob.company_name}
-                  className="w-12 h-12 rounded-xl object-cover ring-2 ring-secondary-container"
+                  onError={(e) => {
+                    e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(selectedJob.company_name || selectedJob.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                  }}
+                  className="w-12 h-12 rounded-xl object-contain ring-2 ring-secondary-container bg-surface-container-low"
                 />
                 <div>
                   <h2 className="font-headline-md text-lg font-bold text-on-primary">
