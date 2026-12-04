@@ -12,7 +12,7 @@ const acceptedApps = applications.filter(a => a.status === 'accepted');
     : 'N/A';
 
   return (
-    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
+    <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
       
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-container-high/60">
@@ -46,7 +46,7 @@ const acceptedApps = applications.filter(a => a.status === 'accepted');
       </div>
 
       {/* Analytics KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-surface-container-lowest rounded-2xl p-5 border border-surface-container-high/80 shadow-xs">
           <span className="font-label-caps text-[11px] uppercase font-bold text-on-surface-variant block mb-1">
             Active Requisitions
@@ -84,7 +84,7 @@ const acceptedApps = applications.filter(a => a.status === 'accepted');
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Active Job Circulars (7 Cols) */}
-        <div className="lg:col-span-7 bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs space-y-4">
+        <div className="lg:col-span-7 bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-surface-container-low">
             <h2 className="font-headline-sm text-base font-bold text-primary">Active Team Requisitions</h2>
             <button
@@ -97,38 +97,38 @@ const acceptedApps = applications.filter(a => a.status === 'accepted');
 
           <div className="space-y-3">
             {jobs.map((job) => (
-              <div 
-                key={job.id}
-                className="p-4 rounded-xl border border-surface-container-high hover:border-primary/30 transition-all flex items-center justify-between gap-4"
-              >
-                <div>
-                  <h4 className="font-bold text-sm text-primary">{job.title}</h4>
-                  <p className="text-xs text-on-surface-variant">{job.category} • {job.location}</p>
-                  <span className="text-[11px] font-semibold text-secondary mt-1 block">
-                    {job.salary_range}
-                  </span>
-                </div>
+                <div 
+                  key={job.id}
+                  className="p-4 rounded-xl border border-surface-container-high hover:border-primary/30 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <h4 className="font-bold text-sm text-primary">{job.title}</h4>
+                    <p className="text-xs text-on-surface-variant">{job.category} • {job.location}</p>
+                    <span className="text-[11px] font-semibold text-secondary mt-1 block">
+                      {job.salary_range}
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-3">
-                  <span className="px-2.5 py-1 rounded-full bg-surface-container-low text-xs font-bold text-on-surface">
-                    {applications.filter(a => a.job_id === job.id).length} Candidates
-                  </span>
-                  <button
-                    onClick={() => onNavigate('ats_pipeline')}
-                    className="p-1.5 rounded-full hover:bg-surface-container text-primary"
-                    title="Open Pipeline"
-                  >
-                    <span className="material-symbols-outlined text-lg">view_kanban</span>
-                  </button>
+                  <div className="flex items-center gap-3 w-full sm:w-auto justify-end sm:justify-end">
+                    <span className="px-2.5 py-1 rounded-full bg-surface-container-low text-xs font-bold text-on-surface">
+                      {applications.filter(a => a.job_id === job.id).length} Candidates
+                    </span>
+                    <button
+                      onClick={() => onNavigate('ats_pipeline')}
+                      className="p-1.5 rounded-full hover:bg-surface-container text-primary"
+                      title="Open Pipeline"
+                    >
+                      <span className="material-symbols-outlined text-lg">view_kanban</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
             ))}
           </div>
         </div>
 
-        {/* ATS Sourcing Quick Actions (5 Cols) */}
-        <div className="lg:col-span-5 space-y-6">
-          <div className="bg-primary-container text-on-primary rounded-2xl p-6 relative overflow-hidden shadow-sm">
+          {/* ATS Sourcing Quick Actions (5 Cols) */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-primary-container text-on-primary rounded-2xl p-4 sm:p-6 relative overflow-hidden shadow-sm">
             <h3 className="font-headline-sm text-base font-bold">Candidate Pool Sourcing</h3>
             <p className="text-xs text-on-primary-container mt-1 leading-relaxed">
               Browse 450,000+ vetted senior engineers, product designers, and AI researchers actively open to direct outreach.
@@ -142,7 +142,7 @@ const acceptedApps = applications.filter(a => a.status === 'accepted');
           </div>
 
           {/* Hiring Pipeline Health */}
-          <div className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs space-y-3">
+          <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs space-y-3">
             <h3 className="font-headline-sm text-sm font-bold text-primary">Candidate Funnel Stages</h3>
             
             <div className="space-y-2 text-xs">

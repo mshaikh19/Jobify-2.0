@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import CustomSelect from './CustomSelect';
 
 export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
   const [formData, setFormData] = useState({
@@ -141,35 +142,37 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated }) {
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
                 Discipline / Category *
               </label>
-              <select
+              <CustomSelect
                 value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-surface-container-high text-sm bg-surface-container-lowest focus:ring-2 focus:ring-primary/20 focus:outline-none"
-              >
-                <option value="Engineering & Tech">Engineering & Tech</option>
-                <option value="UI/UX Design">UI/UX Design</option>
-                <option value="Product Management">Product Management</option>
-                <option value="Data Science & AI">Data Science & AI</option>
-                <option value="Cybersecurity & Infra">Cybersecurity & Infra</option>
-                <option value="Marketing & Growth">Marketing & Growth</option>
-              </select>
+                onChange={(v) => setFormData({ ...formData, category: v })}
+                placeholder="Engineering & Tech"
+                options={[
+                  { value: 'Engineering & Tech', label: 'Engineering & Tech' },
+                  { value: 'UI/UX Design', label: 'UI/UX Design' },
+                  { value: 'Product Management', label: 'Product Management' },
+                  { value: 'Data Science & AI', label: 'Data Science & AI' },
+                  { value: 'Cybersecurity & Infra', label: 'Cybersecurity & Infra' },
+                  { value: 'Marketing & Growth', label: 'Marketing & Growth' },
+                ]}
+              />
             </div>
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
                 Job Type *
               </label>
-              <select
+              <CustomSelect
                 value={formData.job_type}
-                onChange={(e) => setFormData({ ...formData, job_type: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-surface-container-high text-sm bg-surface-container-lowest focus:ring-2 focus:ring-primary/20 focus:outline-none"
-              >
-                <option value="Full-Time">Full-Time</option>
-                <option value="Remote">Remote</option>
-                <option value="Contract">Contract</option>
-                <option value="Part-Time">Part-Time</option>
-                <option value="Internship">Internship</option>
-              </select>
+                onChange={(v) => setFormData({ ...formData, job_type: v })}
+                placeholder="Full-Time"
+                options={[
+                  { value: 'Full-Time', label: 'Full-Time' },
+                  { value: 'Remote', label: 'Remote' },
+                  { value: 'Contract', label: 'Contract' },
+                  { value: 'Part-Time', label: 'Part-Time' },
+                  { value: 'Internship', label: 'Internship' },
+                ]}
+              />
             </div>
 
             <div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { io } from "socket.io-client";
-import { messagesAPI } from "../services/api";
-import { useToast } from "../context/ToastContext";
+import { messagesAPI } from "../../services/api";
+import { useToast } from "../../context/ToastContext";
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
@@ -146,7 +146,7 @@ export default function MessagesPage({
 
   if (loading) {
     return (
-      <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
+      <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
         <div className="flex items-center justify-center h-96">
           <span className="material-symbols-outlined text-3xl text-secondary-container animate-spin">
             cloud
@@ -161,7 +161,7 @@ export default function MessagesPage({
   );
 
   return (
-    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
+    <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
       {error && (
         <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs">
           {error}
@@ -220,7 +220,7 @@ export default function MessagesPage({
               <input
                 type="text"
                 placeholder="Search recruiters or conversations..."
-                className="w-full px-3 py-1.5 rounded-lg border border-surface-container-high bg-surface-container-low text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="w-full px-3 py-2.5 rounded-lg border border-surface-container-high bg-surface-container-low text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>

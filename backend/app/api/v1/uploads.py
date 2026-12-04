@@ -43,7 +43,29 @@ async def upload_resume(
         "resume_url": file_url
     }
 
-@router.post("/avatar")
+@router.post("/parse-resume")
+async def parse_resume(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(require_roles([UserRole.JOB_SEEKER, UserRole.EMPLOYER, UserRole.ADMIN]))
+):
+    file_ext = os.path.splitext(file.filename)[1].lower()
+    if file_ext not in ALLOWED_DOC_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Invalid file format.")
+    content = await file.read()
+    text = ""
+    try:
+        if file_ext == ".pdf":
+            import pdfplumber, io
+            with pdfplumber.open(io.BytesIO(content)) as pdf:
+                for page in pdf.pages:
+                    text += (page.extract_text() or "") + "\n"
+        elif file_ext in (".docx",):
+            import docx, io
+            doc = docx.Document(io.BytesIO(content))
+            text = "\n".join(p.text for p in doc.paragraphs)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Parse failed: {e}")
+    return {"filename": file.filename, "text": text.strip()[:5000]}
 async def upload_avatar(
     file: UploadFile = File(...),
     current_user: dict = Depends(require_roles([UserRole.JOB_SEEKER, UserRole.EMPLOYER, UserRole.ADMIN]))

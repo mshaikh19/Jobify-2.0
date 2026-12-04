@@ -8,10 +8,10 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
   const nextInterview = interviewingApps[0] || null;
 
   return (
-    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
+    <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
       
       {/* Welcome Banner */}
-      <div className="bg-primary-container text-on-primary rounded-3xl p-6 md:p-8 relative overflow-hidden shadow-[0_16px_36px_-6px_rgba(20,48,34,0.15)] flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="bg-primary-container text-on-primary rounded-3xl p-4 sm:p-6 md:p-8 relative overflow-hidden shadow-[0_16px_36px_-6px_rgba(20,48,34,0.15)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
         <div className="relative z-10">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-secondary-container text-xs font-bold uppercase tracking-wider mb-2">
             <span className="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span>
@@ -42,7 +42,7 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
       </div>
 
       {/* KPI Stat Cards matching Executive Talent Suite */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-surface-container-lowest rounded-2xl p-5 border border-surface-container-high/80 shadow-xs">
           <div className="flex items-center justify-between text-on-surface-variant mb-2">
             <span className="font-label-caps text-[11px] uppercase font-bold tracking-wider">Active Applied</span>
@@ -89,7 +89,7 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* Recent Applications Feed (8 Cols) */}
-        <div className="lg:col-span-8 bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs">
+        <div className="lg:col-span-8 bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs">
           <div className="flex items-center justify-between mb-6 pb-4 border-b border-surface-container-low">
             <div>
               <h2 className="font-headline-sm text-lg font-bold text-primary">Recent Application Pipeline</h2>
@@ -156,7 +156,7 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
         <div className="lg:col-span-4 space-y-6">
           
           {/* Upcoming Interview Card */}
-          <div className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs">
+          <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs">
             <div className="flex items-center gap-2 text-secondary font-bold text-xs uppercase tracking-wider mb-2">
               <span className="material-symbols-outlined text-base">alarm</span> Next Scheduled Interview
             </div>
@@ -200,7 +200,7 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
           </div>
 
           {/* Quick Hub Links */}
-          <div className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs space-y-3">
+          <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs space-y-3">
             <h3 className="font-headline-sm text-sm font-bold text-primary mb-3">Talent Hub Shortcuts</h3>
             
             <button

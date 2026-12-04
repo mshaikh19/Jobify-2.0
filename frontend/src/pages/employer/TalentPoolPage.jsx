@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { talentAPI, usersAPI } from '../services/api';
-import { useToast } from '../context/ToastContext';
+import { talentAPI, usersAPI } from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
 export default function TalentPoolPage({ jobs = [], onNavigate }) {
   const { showError } = useToast();
@@ -163,14 +163,10 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
                     <div className="flex items-start justify-between gap-3 mb-3">
                       <div className="flex items-center gap-3.5">
                          <img
-                          src={
-                            cand.avatar_url ||
-                            `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(cand.email || cand.full_name || cand.candidate_id)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
-                          }
+                          src={getUserAvatarUrl({ ...cand, role: cand.role || "job_seeker" })}
                           alt={cand.full_name || cand.name}
                           onError={(e) => {
-                            const name = cand.full_name || cand.name || 'User';
-                            e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name[0] || 'U')}${encodeURIComponent(name.split(' ').pop()?.[0] || '')}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                            e.currentTarget.src = getUserAvatarUrl({ ...cand, role: cand.role || "job_seeker", avatar_url: null });
                           }}
                           className="w-12 h-12 rounded-xl object-contain ring-2 ring-primary/10 shrink-0 bg-surface-container-low"
                         />

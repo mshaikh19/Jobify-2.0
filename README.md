@@ -96,23 +96,28 @@ Jobify/
    A `.env` file already exists with MongoDB Atlas credentials. Edit it if you need a different cluster or database:
 
    **Option A — MongoDB Atlas (cloud):**
+
    ```env
    MONGODB_URL=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?appName=Jobify
    DATABASE_NAME=jobify
    ```
 
    **Option B — Local MongoDB:**
+
    ```env
    MONGODB_URL=mongodb://localhost:27017
    DATABASE_NAME=jobify
    ```
 
    Other settings:
+
    ```env
-   SECRET_KEY=your-secret-key
+   SECRET_KEY=replace-with-a-random-secret-at-least-32-characters-long
    ALGORITHM=HS256
    ACCESS_TOKEN_EXPIRE_MINUTES=1440
    ```
+
+   > **Note:** Use a random `SECRET_KEY` of at least 32 characters. Shorter keys trigger an insecure-key warning from PyJWT.
 
    > **Note:** The backend will start even if MongoDB is unreachable. DB-dependent endpoints will return errors until a valid MongoDB connection is configured. Use `GET /db-check` to verify connectivity.
 
@@ -161,29 +166,29 @@ Jobify/
 
 All API v1 routes are mounted under the `/api/v1` prefix.
 
-| Method   | Endpoint                              | Description                                    | Auth         |
-| -------- | ------------------------------------- | ---------------------------------------------- | ------------ |
-| `GET`    | `/health`                             | Health check endpoint                          | Public       |
-| `GET`    | `/db-check`                           | Verifies connection to MongoDB                 | Public       |
-| `POST`   | `/api/v1/auth/register`               | Register a new user (job_seeker or employer)   | Public       |
-| `POST`   | `/api/v1/auth/login`                  | Login (form data / OAuth2)                     | Public       |
-| `POST`   | `/api/v1/auth/json-login`             | Login (JSON body)                              | Public       |
-| `GET`    | `/api/v1/auth/me`                     | Get current user profile                       | Bearer       |
-| `PUT`    | `/api/v1/auth/profile`                | Update current user profile                    | Bearer       |
-| `GET`    | `/api/v1/jobs`                        | List jobs (search/filter/paginate)             | Public       |
-| `GET`    | `/api/v1/jobs/my/postings`            | Get current employer's job postings            | Bearer       |
-| `GET`    | `/api/v1/jobs/{job_id}`               | Get job detail                                 | Public       |
-| `POST`   | `/api/v1/jobs`                        | Create a job posting                           | Bearer       |
-| `PUT`    | `/api/v1/jobs/{job_id}`               | Update a job posting (status, details, etc.)   | Bearer       |
-| `DELETE` | `/api/v1/jobs/{job_id}`               | Delete a job posting                           | Bearer       |
-| `POST`   | `/api/v1/applications`                | Apply to a job (seeker)                        | Bearer       |
-| `GET`    | `/api/v1/applications/my`             | Get current user's applications                | Bearer       |
-| `DELETE` | `/api/v1/applications/{app_id}`       | Withdraw an application                        | Bearer       |
-| `PATCH`  | `/api/v1/applications/{app_id}/status`| Update application status (employer)           | Bearer       |
-| `GET`    | `/api/v1/applications/job/{job_id}`   | Get applications for a job (employer)          | Bearer       |
-| `GET`    | `/api/v1/saved-jobs`                  | Get current user's saved jobs                  | Bearer       |
-| `POST`   | `/api/v1/saved-jobs/{job_id}`         | Save a job to bookmarks                        | Bearer       |
-| `DELETE` | `/api/v1/saved-jobs/{job_id}`         | Remove a job from bookmarks                    | Bearer       |
+| Method   | Endpoint                               | Description                                  | Auth   |
+| -------- | -------------------------------------- | -------------------------------------------- | ------ |
+| `GET`    | `/health`                              | Health check endpoint                        | Public |
+| `GET`    | `/db-check`                            | Verifies connection to MongoDB               | Public |
+| `POST`   | `/api/v1/auth/register`                | Register a new user (job_seeker or employer) | Public |
+| `POST`   | `/api/v1/auth/login`                   | Login (form data / OAuth2)                   | Public |
+| `POST`   | `/api/v1/auth/json-login`              | Login (JSON body)                            | Public |
+| `GET`    | `/api/v1/auth/me`                      | Get current user profile                     | Bearer |
+| `PUT`    | `/api/v1/auth/profile`                 | Update current user profile                  | Bearer |
+| `GET`    | `/api/v1/jobs`                         | List jobs (search/filter/paginate)           | Public |
+| `GET`    | `/api/v1/jobs/my/postings`             | Get current employer's job postings          | Bearer |
+| `GET`    | `/api/v1/jobs/{job_id}`                | Get job detail                               | Public |
+| `POST`   | `/api/v1/jobs`                         | Create a job posting                         | Bearer |
+| `PUT`    | `/api/v1/jobs/{job_id}`                | Update a job posting (status, details, etc.) | Bearer |
+| `DELETE` | `/api/v1/jobs/{job_id}`                | Delete a job posting                         | Bearer |
+| `POST`   | `/api/v1/applications`                 | Apply to a job (seeker)                      | Bearer |
+| `GET`    | `/api/v1/applications/my`              | Get current user's applications              | Bearer |
+| `DELETE` | `/api/v1/applications/{app_id}`        | Withdraw an application                      | Bearer |
+| `PATCH`  | `/api/v1/applications/{app_id}/status` | Update application status (employer)         | Bearer |
+| `GET`    | `/api/v1/applications/job/{job_id}`    | Get applications for a job (employer)        | Bearer |
+| `GET`    | `/api/v1/saved-jobs`                   | Get current user's saved jobs                | Bearer |
+| `POST`   | `/api/v1/saved-jobs/{job_id}`          | Save a job to bookmarks                      | Bearer |
+| `DELETE` | `/api/v1/saved-jobs/{job_id}`          | Remove a job from bookmarks                  | Bearer |
 
 Interactive API docs: `http://127.0.0.1:8000/docs`
 
@@ -194,18 +199,22 @@ Interactive API docs: `http://127.0.0.1:8000/docs`
 The React frontend connects to the FastAPI backend through an Axios service layer:
 
 ### Frontend Environment (`frontend/.env`)
+
 ```env
 VITE_API_URL=http://127.0.0.1:8000
 ```
 
 ### API Service Layer (`frontend/src/services/api.js`)
+
 Axios instance with:
+
 - **Base URL** from `VITE_API_URL`
 - **Auto JWT injection** — token from `localStorage` (`jobify_token`) added to every request
 - **401 handler** — clears token and redirects to `/auth` on unauthorized responses
 - **API method groups**: `authAPI`, `jobsAPI`, `applicationsAPI`, `savedJobsAPI`
 
 ### Auth Flow
+
 1. **Signup**: `POST /api/v1/auth/register` → creates user → auto-logs in
 2. **Login**: `POST /api/v1/auth/json-login` → returns JWT → stored in `localStorage`
 3. **Profile**: `GET /api/v1/auth/me` → fetches user data with token
@@ -214,12 +223,14 @@ Axios instance with:
 ### Running Both Together
 
 **Terminal 1 — Backend:**
+
 ```powershell
 cd 'd:\Studies\DAU\SEM 3\IT643\Project\Jobify\backend'
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 **Terminal 2 — Frontend:**
+
 ```powershell
 cd 'd:\Studies\DAU\SEM 3\IT643\Project\Jobify\frontend'
 npm run dev
@@ -233,16 +244,16 @@ Frontend: `http://localhost:5173` | Backend: `http://127.0.0.1:8000` | API Docs:
 
 All dashboard data is now fetched from the backend API instead of mock data:
 
-| Feature | Frontend Trigger | Backend Endpoint | Method |
-|---------|-----------------|-----------------|--------|
-| Load jobs on Explore | `useEffect` on mount | `GET /api/v1/jobs` | Fetch |
-| Load jobs on Employer Dashboard | `useEffect` on mount | `GET /api/v1/jobs/my/postings` | Fetch |
-| Create job posting | PostJobModal submit | `POST /api/v1/jobs` | POST |
-| Toggle job status | EmployerJobsPage status toggle | `PUT /api/v1/jobs/{id}` | PUT |
-| Load applications | `useEffect` on mount | `GET /api/v1/applications/my` | Fetch |
-| Apply to job | JobApplyModal submit | `POST /api/v1/applications` | POST |
-| Withdraw application | MyApplicationsPage withdraw | `DELETE /api/v1/applications/{id}` | DELETE |
-| Update application status | AtsPipelinePage stage change | `PATCH /api/v1/applications/{id}/status` | PATCH |
-| Load saved jobs | `useEffect` on mount | `GET /api/v1/saved-jobs` | Fetch |
-| Save/unsave job | ExploreJobsPage bookmark toggle | `POST/DELETE /api/v1/saved-jobs/{id}` | POST/DELETE |
-| Auth state persistence | localStorage on app start | `GET /api/v1/auth/me` | Fetch |
+| Feature                         | Frontend Trigger                | Backend Endpoint                         | Method      |
+| ------------------------------- | ------------------------------- | ---------------------------------------- | ----------- |
+| Load jobs on Explore            | `useEffect` on mount            | `GET /api/v1/jobs`                       | Fetch       |
+| Load jobs on Employer Dashboard | `useEffect` on mount            | `GET /api/v1/jobs/my/postings`           | Fetch       |
+| Create job posting              | PostJobModal submit             | `POST /api/v1/jobs`                      | POST        |
+| Toggle job status               | EmployerJobsPage status toggle  | `PUT /api/v1/jobs/{id}`                  | PUT         |
+| Load applications               | `useEffect` on mount            | `GET /api/v1/applications/my`            | Fetch       |
+| Apply to job                    | JobApplyModal submit            | `POST /api/v1/applications`              | POST        |
+| Withdraw application            | MyApplicationsPage withdraw     | `DELETE /api/v1/applications/{id}`       | DELETE      |
+| Update application status       | AtsPipelinePage stage change    | `PATCH /api/v1/applications/{id}/status` | PATCH       |
+| Load saved jobs                 | `useEffect` on mount            | `GET /api/v1/saved-jobs`                 | Fetch       |
+| Save/unsave job                 | ExploreJobsPage bookmark toggle | `POST/DELETE /api/v1/saved-jobs/{id}`    | POST/DELETE |
+| Auth state persistence          | localStorage on app start       | `GET /api/v1/auth/me`                    | Fetch       |

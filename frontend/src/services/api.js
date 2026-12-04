@@ -111,3 +111,7 @@ export const messagesAPI = {
     api.get(`/api/v1/messages/conversations/${conversationId}/unread-count`),
   getTotalUnread: () => api.get('/api/v1/messages/unread-total'),
 };
+
+export const aiAPI = {
+  suggestSkills: (data) => api.post('/api/v1/ai/suggest-skills', data),
+};

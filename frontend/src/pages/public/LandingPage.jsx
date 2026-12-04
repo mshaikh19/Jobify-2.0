@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { mockCategories } from '../data/mockData';
+import { mockCategories } from '../../data/mockData';
+import CustomSelect from '../../components/CustomSelect';
 
 export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate }) {
   const [searchRole, setSearchRole] = useState('');
@@ -78,53 +79,49 @@ export default function LandingPage({ jobs, onSelectJob, onApplyJob, onNavigate 
 
               <div className="hidden md:block w-px h-9 bg-surface-container-highest"></div>
 
-              {/* Location Selector */}
-              <div className="flex-1 flex items-center gap-3 px-4 py-2.5 md:py-2 bg-surface-container-low md:bg-transparent rounded-full">
-                <span className="material-symbols-outlined text-primary-container text-xl select-none">distance</span>
-                <div className="flex flex-col flex-1 min-w-0 text-left">
-                  <label className="font-label-caps text-[10px] text-on-surface-variant uppercase font-bold" htmlFor="search-location">
-                    Location
-                  </label>
-                  <select
-                    id="search-location"
-                    value={selectedLocation}
-                    onChange={(e) => setSelectedLocation(e.target.value)}
-                    className="w-full bg-transparent text-sm text-on-surface focus:outline-none cursor-pointer appearance-none font-medium"
-                  >
-                    <option value="all">Any Location (Global / Remote)</option>
-                    <option value="sf">San Francisco, CA</option>
-                    <option value="ny">New York, NY</option>
-                    <option value="sea">Seattle, WA</option>
-                    <option value="lon">London, UK</option>
-                  </select>
-                </div>
-                <span className="material-symbols-outlined text-outline text-base">expand_more</span>
-              </div>
+               {/* Location Selector */}
+               <div className="flex-1 flex items-center gap-3 px-4 py-2.5 md:py-2 bg-surface-container-low md:bg-transparent rounded-full">
+                 <span className="material-symbols-outlined text-primary-container text-xl select-none">distance</span>
+                 <div className="flex flex-col flex-1 min-w-0 text-left">
+                   <label className="font-label-caps text-[10px] text-on-surface-variant uppercase font-bold">
+                     Location
+                   </label>
+                   <CustomSelect
+                     value={selectedLocation}
+                     onChange={setSelectedLocation}
+                     placeholder="Any Location (Global / Remote)"
+                     options={[
+                       { value: 'all', label: 'Any Location (Global / Remote)' },
+                       { value: 'remote', label: 'Remote Only' },
+                       { value: 'san francisco', label: 'San Francisco, CA' },
+                       { value: 'new york', label: 'New York, NY' },
+                     ]}
+                   />
+                 </div>
+               </div>
 
               <div className="hidden md:block w-px h-9 bg-surface-container-highest"></div>
 
-              {/* Category Selector */}
-              <div className="flex-1 flex items-center gap-3 px-4 py-2.5 md:py-2 bg-surface-container-low md:bg-transparent rounded-full">
-                <span className="material-symbols-outlined text-primary-container text-xl select-none">category</span>
-                <div className="flex flex-col flex-1 min-w-0 text-left">
-                  <label className="font-label-caps text-[10px] text-on-surface-variant uppercase font-bold" htmlFor="search-category">
-                    Category
-                  </label>
-                  <select
-                    id="search-category"
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full bg-transparent text-sm text-on-surface focus:outline-none cursor-pointer appearance-none font-medium"
-                  >
-                    <option value="all">All Disciplines</option>
-                    <option value="Engineering & Tech">Engineering & Tech</option>
-                    <option value="UI/UX Design">UI/UX Design</option>
-                    <option value="Product Management">Product Management</option>
-                    <option value="Data Science & AI">Data Science & AI</option>
-                  </select>
-                </div>
-                <span className="material-symbols-outlined text-outline text-base">expand_more</span>
-              </div>
+               {/* Category Selector */}
+               <div className="flex-1 flex items-center gap-3 px-4 py-2.5 md:py-2 bg-surface-container-low md:bg-transparent rounded-full">
+                 <span className="material-symbols-outlined text-primary-container text-xl select-none">category</span>
+                 <div className="flex flex-col flex-1 min-w-0 text-left">
+                   <label className="font-label-caps text-[10px] text-on-surface-variant uppercase font-bold">
+                     Category
+                   </label>
+                   <CustomSelect
+                     value={selectedCategory}
+                     onChange={setSelectedCategory}
+                     placeholder="All Disciplines"
+                     options={[
+                       { value: 'all', label: 'All Disciplines' },
+                       { value: 'Engineering & Tech', label: 'Engineering & Tech' },
+                       { value: 'Data Science & AI', label: 'Data Science & AI' },
+                       { value: 'Product Management', label: 'Product Management' },
+                     ]}
+                   />
+                 </div>
+               </div>
 
               {/* Submit CTA Button */}
               <button

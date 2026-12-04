@@ -33,22 +33,24 @@ export const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={{ showError, showSuccess, showInfo, showWarning }}>
       {children}
-      <div className="fixed top-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none items-center">
         {toasts.map((t) => {
           const cfg = typeConfig[t.type] || typeConfig.info;
           return (
             <div
               key={t.id}
-              className={`flex items-start gap-2.5 px-4 py-3 rounded-2xl shadow-2xl border border-white/20 text-xs font-bold ${cfg.bg} ${cfg.text} animate-fadeIn pointer-events-auto`}
+              className={`flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border border-white/20 text-sm font-semibold ${cfg.bg} ${cfg.text} animate-fadeIn pointer-events-auto min-w-[260px] justify-between`}
               style={{ animationDelay: `${toasts.indexOf(t) * 0.1}s` }}
             >
-              <span className={`material-symbols-outlined text-lg ${cfg.ring}`}>{cfg.icon}</span>
-              <span>{t.message}</span>
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-xl">{cfg.icon}</span>
+                <span>{t.message}</span>
+              </div>
               <button
                 onClick={() => removeToast(t.id)}
-                className="ml-2 p-1 hover:bg-white/20 rounded-full text-xs"
+                className="ml-3 p-1 hover:bg-white/20 rounded-full"
               >
-                <span className="material-symbols-outlined text-xs">close</span>
+                <span className="material-symbols-outlined text-sm">close</span>
               </button>
             </div>
           );

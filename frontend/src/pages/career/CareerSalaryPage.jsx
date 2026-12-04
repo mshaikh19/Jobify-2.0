@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { salaryAPI } from '../services/api';
-import { useToast } from '../context/ToastContext';
+import { salaryAPI } from '../../services/api';
+import { useToast } from '../../context/ToastContext';
+import CustomSelect from '../../components/CustomSelect';
 
 export default function CareerSalaryPage({ onNavigate }) {
   const { showError } = useToast();
@@ -85,7 +86,7 @@ export default function CareerSalaryPage({ onNavigate }) {
 
   if (loading) {
     return (
-      <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
+      <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
         <div className="flex items-center justify-center h-96">
           <span className="material-symbols-outlined text-3xl text-secondary-container animate-spin">cloud</span>
         </div>
@@ -94,7 +95,7 @@ export default function CareerSalaryPage({ onNavigate }) {
   }
 
   return (
-    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-10 animate-fadeIn">
+    <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fadeIn">
       {/* Top Hero Section */}
       <div className="bg-primary-container text-on-primary rounded-3xl p-8 sm:p-10 relative overflow-hidden shadow-xl">
         <div className="relative z-10 max-w-3xl">
@@ -145,15 +146,12 @@ export default function CareerSalaryPage({ onNavigate }) {
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">
               Functional Discipline
             </label>
-            <select
+            <CustomSelect
               value={selectedTrack}
-              onChange={(e) => setSelectedTrack(e.target.value)}
-              className="w-full p-3 rounded-xl bg-surface-container-low border border-surface-container-high text-xs font-bold text-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
-            >
-              {tracks.map(t => (
-                <option key={t.id} value={t.id}>{t.title}</option>
-              ))}
-            </select>
+              onChange={setSelectedTrack}
+              placeholder="Select discipline"
+              options={(tracks || []).map(t => ({ value: t.id, label: t.title }))}
+            />
           </div>
 
           {/* Seniority Level */}
@@ -161,12 +159,12 @@ export default function CareerSalaryPage({ onNavigate }) {
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">
               Seniority Level
             </label>
-            <div className="grid grid-cols-4 gap-1 p-1 bg-surface-container-low rounded-xl border border-surface-container-high">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 p-2 bg-surface-container-low rounded-xl border border-surface-container-high">
               {Object.keys(currentTrack.levels || {}).map(lvl => (
                 <button
                   key={lvl}
                   onClick={() => setSelectedLevel(lvl)}
-                  className={`py-2 text-[11px] font-bold rounded-lg transition-colors ${
+                  className={`py-3 text-[11px] font-bold rounded-lg transition-colors ${
                     selectedLevel === lvl
                       ? 'bg-primary text-secondary-container shadow-xs'
                       : 'text-on-surface-variant hover:text-on-surface'
@@ -183,20 +181,17 @@ export default function CareerSalaryPage({ onNavigate }) {
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">
               Target Metro Location
             </label>
-            <select
+            <CustomSelect
               value={selectedRegion}
-              onChange={(e) => setSelectedRegion(e.target.value)}
-              className="w-full p-3 rounded-xl bg-surface-container-low border border-surface-container-high text-xs font-bold text-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
-            >
-              {regions.map(r => (
-                <option key={r.id} value={r.id}>{r.name} ({Math.round(r.factor * 100)}x)</option>
-              ))}
-            </select>
+              onChange={setSelectedRegion}
+              placeholder="Select region"
+              options={(regions || []).map(r => ({ value: r.id, label: `${r.name} (${Math.round(r.factor * 100)}x)` }))}
+            />
           </div>
         </div>
 
         {/* Calculated Percentile Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2">
           <div className="p-5 rounded-2xl bg-surface-container-low border border-surface-container-high/60">
             <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant block">25th Percentile</span>
             <div className="text-xl sm:text-2xl font-bold text-primary mt-1">${adjP25.toLocaleString()}</div>
@@ -257,52 +252,52 @@ export default function CareerSalaryPage({ onNavigate }) {
             </p>
           </div>
 
-          <form onSubmit={handleEvaluateOffer} className="space-y-3 pt-2">
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                Base Annual Cash Salary ($)
-              </label>
-              <input
-                type="number"
-                value={offerBase}
-                onChange={(e) => setOfferBase(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high text-xs font-bold text-primary focus:outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleEvaluateOffer} className="space-y-3 pt-2">
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                  Annual Target Bonus ($)
+                  Base Annual Cash Salary ($)
                 </label>
                 <input
                   type="number"
-                  value={offerBonus}
-                  onChange={(e) => setOfferBonus(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high text-xs font-bold text-primary focus:outline-none"
+                  value={offerBase}
+                  onChange={(e) => setOfferBase(e.target.value)}
+                  className="w-full py-3.5 px-3 rounded-xl bg-surface-container-low border border-surface-container-high text-sm font-bold text-primary focus:outline-none"
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-                  Annualized Equity Value ($)
-                </label>
-                <input
-                  type="number"
-                  value={offerEquity}
-                  onChange={(e) => setOfferEquity(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high text-xs font-bold text-primary focus:outline-none"
-                />
-              </div>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                    Annual Target Bonus ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={offerBonus}
+                    onChange={(e) => setOfferBonus(e.target.value)}
+                    className="w-full py-3.5 px-3 rounded-xl bg-surface-container-low border border-surface-container-high text-sm font-bold text-primary focus:outline-none"
+                  />
+                </div>
 
-            <button
-              type="submit"
-              className="w-full py-3 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold shadow-xs transition-all cursor-pointer"
-            >
-              Analyze Offer Against Market Standards
-            </button>
-          </form>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                    Annualized Equity Value ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={offerEquity}
+                    onChange={(e) => setOfferEquity(e.target.value)}
+                    className="w-full py-3.5 px-3 rounded-xl bg-surface-container-low border border-surface-container-high text-sm font-bold text-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-sm font-bold shadow-xs transition-all cursor-pointer"
+              >
+                Analyze Offer Against Market Standards
+              </button>
+            </form>
         </div>
 
         {/* Right Output Analysis (6 cols) */}

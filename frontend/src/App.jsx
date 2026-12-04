@@ -2,19 +2,22 @@ import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import JobApplyModal from './components/JobApplyModal';
 import PostJobModal from './components/PostJobModal';
-import LandingPage from './pages/LandingPage';
-import AuthPage from './pages/AuthPage';
+import LandingPage from './pages/public/LandingPage';
+import AuthPage from './pages/auth/AuthPage';
 import OnboardingPage from './pages/Onboarding/OnboardingPage';
-import ExploreJobsPage from './pages/ExploreJobsPage';
-import MyApplicationsPage from './pages/MyApplicationsPage';
-import MessagesPage from './pages/MessagesPage';
-import SavedJobsPage from './pages/SavedJobsPage';
-import CareerSalaryPage from './pages/CareerSalaryPage';
-import CandidateDashboardPage from './pages/CandidateDashboardPage';
-import EmployerDashboardPage from './pages/EmployerDashboardPage';
-import EmployerJobsPage from './pages/EmployerJobsPage';
-import AtsPipelinePage from './pages/AtsPipelinePage';
-import TalentPoolPage from './pages/TalentPoolPage';
+import ExploreJobsPage from './pages/jobs/ExploreJobsPage';
+import SavedJobsPage from './pages/jobs/SavedJobsPage';
+import CareerSalaryPage from './pages/career/CareerSalaryPage';
+import MyApplicationsPage from './pages/candidate/MyApplicationsPage';
+import CandidateDashboardPage from './pages/candidate/CandidateDashboardPage';
+import EmployerDashboardPage from './pages/employer/EmployerDashboardPage';
+import EmployerJobsPage from './pages/employer/EmployerJobsPage';
+import AtsPipelinePage from './pages/employer/AtsPipelinePage';
+import TalentPoolPage from './pages/employer/TalentPoolPage';
+import MessagesPage from './pages/messages/MessagesPage';
+import CandidateMessagesPage from './pages/candidate/CandidateMessagesPage';
+import ApplicationsTrackerPage from './pages/candidate/ApplicationsTrackerPage';
+import SalaryIntelligencePage from './pages/career/SalaryIntelligencePage';
 import { ToastProvider } from './context/ToastContext';
 import { authAPI, jobsAPI, applicationsAPI, savedJobsAPI } from './services/api';
 
@@ -37,20 +40,43 @@ export default function App() {
     localStorage.setItem('jobify_active_tab', activeTab);
   }, [activeTab]);
   useEffect(() => {
-    const token = localStorage.getItem('jobify_token');
-    const storedUser = localStorage.getItem('jobify_user');
-    if (token && storedUser) {
+    const bootstrap = async () => {
+      const token = localStorage.getItem('jobify_token');
+      const storedUser = localStorage.getItem('jobify_user');
+      if (!token || !storedUser) return;
       try {
-        const userData = JSON.parse(storedUser);
-        setUser(userData);
+        const cached = JSON.parse(storedUser);
+        setUser(cached);
         setIsAuthenticated(true);
+        setRole(cached.role);
+
+        const meRes = await authAPI.me();
+        const userData = meRes.data;
+        localStorage.setItem('jobify_user', JSON.stringify(userData));
+        setUser(userData);
         setRole(userData.role);
+
+        if (!userData.onboarding_complete) {
+          setActiveTab('onboarding');
+          return;
+        }
+
+        const currentTab = localStorage.getItem('jobify_active_tab') || activeTab;
+        if (currentTab === 'onboarding' || currentTab === 'auth' || currentTab === 'landing') {
+          setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
+        }
         fetchDashboardData(userData.role);
       } catch (e) {
         localStorage.removeItem('jobify_token');
         localStorage.removeItem('jobify_user');
+        setUser(null);
+        setIsAuthenticated(false);
+        setRole('job_seeker');
+        setActiveTab('auth');
       }
-    }
+    };
+    bootstrap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Fetch all dashboard data from backend based on role
@@ -266,8 +292,7 @@ export default function App() {
     setIsAuthenticated(true);
     setRole(userData.role);
 
-    // If signup, redirect to onboarding to complete profile details
-    if (userData.redirectToOnboarding) {
+    if (userData.redirectToOnboarding || !userData.onboarding_complete) {
       setActiveTab('onboarding');
       return;
     }
@@ -373,6 +398,11 @@ export default function App() {
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
+        {activeTab === 'salary_intelligence' && (
+          <SalaryIntelligencePage
+            onNavigate={(tab) => setActiveTab(tab)}
+          />
+        )}
 
         {/* Candidate Dashboard Overview */}
         {activeTab === 'candidate_dashboard' && (
@@ -399,11 +429,13 @@ export default function App() {
           <OnboardingPage
             onComplete={(userData) => {
               setUser(userData);
-              showToast('Profile onboarding complete!');
-              fetchDashboardData(userData.role);
+              setIsAuthenticated(true);
+              setRole(userData.role);
+
+              // Onboarding has been saved successfully; always enter the dashboard.
               setActiveTab(userData.role === 'employer' ? 'employer_dashboard' : 'candidate_dashboard');
+              fetchDashboardData(userData.role);
             }}
-            user={user}
           />
         )}
 

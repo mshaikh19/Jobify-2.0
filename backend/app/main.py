@@ -16,8 +16,8 @@ from app.api.v1.saved_jobs import router as saved_jobs_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.uploads import router as uploads_router
 from app.api.v1.messages import router as messages_router
-from app.api.v1.talent import router as talent_router
 from app.api.v1.salary import router as salary_router
+from app.api.v1.ai import router as ai_router
 from app.sockets.message_socket import socket_app
 
 logger = logging.getLogger("jobify")
@@ -33,7 +33,7 @@ class ErrorHandlingMiddleware(BaseHTTPMiddleware):
                 status_code=500,
                 content={"detail": f"Internal server error: {str(exc)}"},
                 headers={
-                    "Access-Control-Allow-Origin": "http://localhost:5173",
+                    "Access-Control-Allow-Origin": "*",
                     "Access-Control-Allow-Credentials": "true",
                 },
             )
@@ -64,7 +64,7 @@ app = FastAPI(
 # CORS setup for Vite frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origin_regex=r"(https?://(localhost|127\.0\.0\.1)(:\d+)?|https://.*\.vercel\.app|https://.*\.onrender\.com)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -84,10 +84,10 @@ app.include_router(jobs_router, prefix="/api/v1")
 app.include_router(applications_router, prefix="/api/v1")
 app.include_router(saved_jobs_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
-app.include_router(talent_router, prefix="/api/v1")
-app.include_router(salary_router, prefix="/api/v1")
 app.include_router(uploads_router, prefix="/api/v1")
 app.include_router(messages_router, prefix="/api/v1")
+app.include_router(salary_router, prefix="/api/v1")
+app.include_router(ai_router, prefix="/api/v1")
 
 # Mount Socket.IO ASGI app at /socket.io
 app.mount("/socket.io", socket_app)
@@ -103,3 +103,8 @@ async def db_check():
         return {"database": "connected", "database_name": settings.DATABASE_NAME}
     except Exception as e:
         return {"database": "disconnected", "error": str(e)}
+if __name__ == '__main__':
+    import os
+    import uvicorn
+    port = int(os.getenv('PORT', '8000'))
+    uvicorn.run('app.main:app', host='0.0.0.0', port=port, reload=False)

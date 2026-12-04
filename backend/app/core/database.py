@@ -28,6 +28,8 @@ async def init_db():
         await db.users.create_index("email", unique=True)
         await db.users.create_index("role")
         await db.users.create_index("skills")
+        await db.users.create_index("gender")
+        await db.users.create_index("education")
         
         # Jobs collection indexes
         await db.jobs.create_index([("title", "text"), ("description", "text"), ("company_name", "text"), ("location", "text")])
