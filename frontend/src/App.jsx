@@ -356,6 +356,7 @@ export default function App() {
         {activeTab === 'explore' && (
           <ExploreJobsPage
             jobs={jobs}
+            user={user}
             savedJobIds={savedJobIds}
             onToggleSave={handleToggleSave}
             onApplyJob={(job) => setApplyModalJob(job)}
@@ -410,6 +411,10 @@ export default function App() {
             applications={applications}
             savedJobs={savedJobs}
             user={user}
+            onUserUpdate={(updatedUser) => {
+              setUser(updatedUser);
+              localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
+            }}
             onNavigate={(tab) => setActiveTab(tab)}
             onSelectJob={(job) => setApplyModalJob(job)}
           />

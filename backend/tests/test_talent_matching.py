@@ -1,6 +1,8 @@
 import pytest
+from app.schemas.user import TalentMatchResponse
 from app.services.talent_matching import (
     TalentMatchingService,
+    SemanticTalentMatchingService,
     MatchConfig,
     JobProfile,
     CandidateProfile,
@@ -115,3 +117,86 @@ def test_category_match_boosts_score():
     r_match = service.rank_candidates(job, [match])[0]
     r_nomatch = service.rank_candidates(job, [nomatch])[0]
     assert r_match.score >= r_nomatch.score
+
+
+def test_semantic_ranking_surfaces_related_phrasing_without_exact_skill_terms():
+    job = make_job(requirements=["Building user interfaces"])
+    semantically_related = make_candidate(
+        candidate_id="related",
+        skills=["Vue.js"],
+        profile_text="Frontend developer creating interactive browser applications",
+    )
+    exact_words_but_unrelated = make_candidate(
+        candidate_id="literal",
+        skills=["Building user interfaces"],
+        profile_text="Maintains building access interfaces for commercial property",
+    )
+    service = SemanticTalentMatchingService()
+
+    results = service.rank_candidates(
+        job,
+        [exact_words_but_unrelated, semantically_related],
+        job_embedding=[1.0, 0.0],
+        candidate_embeddings={
+            "related": [0.98, 0.02],
+            "literal": [0.1, 0.9],
+        },
+    )
+
+    assert results[0].candidate_id == "related"
+    assert results[0].semantic_similarity > results[1].semantic_similarity
+    assert results[0].match_reasons
+
+
+def test_semantic_similarity_handles_zero_and_mismatched_vectors():
+    from app.services.talent_matching import cosine_similarity
+
+    assert cosine_similarity([0.0, 0.0], [1.0, 0.0]) == 0.0
+    assert cosine_similarity([1.0], [1.0, 0.0]) == 0.0
+
+
+def test_candidate_job_recommendations_rank_by_profile_similarity():
+    candidate = make_candidate(
+        skills=["Vue.js"],
+        profile_text="Frontend developer creating interactive browser applications",
+    )
+    related_job = make_job(
+        job_id="related",
+        title="Frontend Engineer",
+        requirements=["JavaScript"],
+    )
+    unrelated_job = make_job(
+        job_id="unrelated",
+        title="Financial Accountant",
+        requirements=["Auditing"],
+    )
+    service = SemanticTalentMatchingService()
+
+    results = service.rank_jobs_for_candidate(
+        candidate,
+        [unrelated_job, related_job],
+        candidate_embedding=[1.0, 0.0],
+        job_embeddings={
+            "related": [0.98, 0.02],
+            "unrelated": [0.0, 1.0],
+        },
+    )
+
+    assert results[0].job_id == "related"
+
+
+def test_talent_match_response_does_not_expose_candidate_contact_details():
+    response = TalentMatchResponse.model_validate({
+        "id": "candidate-1",
+        "full_name": "Candidate",
+        "role": "job_seeker",
+        "score": 72.0,
+        "semantic_similarity": 0.8,
+        "email": "private@example.com",
+        "phone": "555-0100",
+        "resume_url": "/private/resume.pdf",
+    })
+
+    assert not hasattr(response, "email")
+    assert not hasattr(response, "phone")
+    assert not hasattr(response, "resume_url")

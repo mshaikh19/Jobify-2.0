@@ -30,11 +30,14 @@ async def init_db():
         await db.users.create_index("skills")
         await db.users.create_index("gender")
         await db.users.create_index("education")
+        await db.users.create_index([("role", 1), ("discoverable_to_recruiters", 1)])
+        await db.users.create_index([("role", 1), ("discoverable_to_recruiters", 1), ("seniority", 1), ("work_arrangement", 1)])
         
         # Jobs collection indexes
         await db.jobs.create_index([("title", "text"), ("description", "text"), ("company_name", "text"), ("location", "text")])
         await db.jobs.create_index("employer_id")
         await db.jobs.create_index("status")
+        await db.jobs.create_index([("status", 1), ("seniority", 1), ("work_arrangement", 1)])
         
         # Applications collection indexes
         await db.applications.create_index([("job_id", 1), ("seeker_id", 1)], unique=True)

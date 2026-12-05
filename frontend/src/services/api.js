@@ -88,6 +88,12 @@ export const uploadsAPI = {
 export const talentAPI = {
   matchForJob: (jobId, params = {}) =>
     api.get(`/api/v1/talent/match/${jobId}`, { params }),
+  recommendedJobs: (params = {}) =>
+    api.get('/api/v1/talent/recommended-jobs', { params }),
+  submitFeedback: (data) =>
+    api.post('/api/v1/talent/feedback', data),
+  health: () =>
+    api.get('/api/v1/talent/health'),
 };
 
 export const salaryAPI = {

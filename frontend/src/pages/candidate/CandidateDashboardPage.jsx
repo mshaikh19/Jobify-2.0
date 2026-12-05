@@ -1,7 +1,30 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { authAPI } from '../../services/api';
+import { useToast } from '../../context/ToastContext';
 
-export default function CandidateDashboardPage({ applications = [], savedJobs = [], onNavigate, onSelectJob, user }) {
+export default function CandidateDashboardPage({ applications = [], savedJobs = [], onNavigate, onSelectJob, user, onUserUpdate }) {
+  const { showError, showSuccess } = useToast();
+  const [discoverable, setDiscoverable] = useState(Boolean(user?.discoverable_to_recruiters));
+  const [savingVisibility, setSavingVisibility] = useState(false);
   const userName = user?.full_name || (localStorage.getItem('jobify_user') ? JSON.parse(localStorage.getItem('jobify_user')).full_name : 'Candidate');
+
+  const updateDiscoverability = async (value) => {
+    setSavingVisibility(true);
+    try {
+      const response = await authAPI.updateProfile({
+        discoverable_to_recruiters: value,
+      });
+      setDiscoverable(Boolean(response.data.discoverable_to_recruiters));
+      onUserUpdate?.(response.data);
+      showSuccess(value
+        ? 'Recruiters can now find your profile in talent search.'
+        : 'Your profile is no longer included in recruiter talent search.');
+    } catch (error) {
+      showError(error.response?.data?.detail || 'Could not update your profile visibility.');
+    } finally {
+      setSavingVisibility(false);
+    }
+  };
 
   const interviewingApps = applications.filter(a => a.status === 'interviewing');
   const acceptedApps = applications.filter(a => a.status === 'accepted');
@@ -154,6 +177,28 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
 
         {/* Quick Tools & Shortcuts (4 Cols) */}
         <div className="lg:col-span-4 space-y-6">
+
+          <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="font-headline-sm text-sm font-bold text-primary">Recruiter discovery</h3>
+                <p className="text-xs text-on-surface-variant mt-1">
+                  Allow recruiters to find your profile in semantic talent searches. Your email, phone, and resume are not included in match results.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                aria-label="Allow recruiters to find my profile"
+                checked={discoverable}
+                disabled={savingVisibility}
+                onChange={(event) => updateDiscoverability(event.target.checked)}
+                className="mt-1 h-4 w-4 accent-primary disabled:opacity-50"
+              />
+            </div>
+            <p className="text-[11px] font-semibold text-on-surface-variant mt-3">
+              {savingVisibility ? 'Saving visibility...' : discoverable ? 'Your profile is discoverable' : 'Your profile is private to recruiter search'}
+            </p>
+          </div>
           
           {/* Upcoming Interview Card */}
           <div className="bg-surface-container-lowest rounded-2xl p-4 sm:p-6 border border-surface-container-high/80 shadow-xs">

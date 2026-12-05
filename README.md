@@ -189,8 +189,16 @@ All API v1 routes are mounted under the `/api/v1` prefix.
 | `GET`    | `/api/v1/saved-jobs`                   | Get current user's saved jobs                | Bearer |
 | `POST`   | `/api/v1/saved-jobs/{job_id}`          | Save a job to bookmarks                      | Bearer |
 | `DELETE` | `/api/v1/saved-jobs/{job_id}`          | Remove a job from bookmarks                  | Bearer |
+| `GET`    | `/api/v1/talent/recommended-jobs`     | Semantically rank active jobs for the current candidate | Candidate |
+| `GET`    | `/api/v1/talent/match/{job_id}`       | Semantically rank candidates who opted into recruiter discovery | Employer/Admin |
 
 Interactive API docs: `http://127.0.0.1:8000/docs`
+
+### Semantic matching setup
+
+The matching endpoints use FastEmbed with the local `BAAI/bge-small-en-v1.5` model. Install backend requirements as usual; the model is downloaded and cached the first time a semantic search is used. Set `JOBIFY_EMBEDDING_MODEL` to another FastEmbed-supported model when needed. Profile and job embeddings are stored with their source-text hash and regenerated when the source changes.
+
+Candidate profiles are excluded from recruiter talent search unless the candidate enables **Recruiter discovery** on their dashboard. Semantic scores are ranking signals, not probabilities or hiring decisions. The initial implementation ranks the stored pool in the API process and is intended for a small pilot; larger deployments should move retrieval to an indexed vector-search service.
 
 ---
 

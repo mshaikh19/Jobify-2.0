@@ -3,7 +3,15 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Query
 from bson import ObjectId
 from app.core.database import db
-from app.schemas.job import JobCreate, JobUpdate, JobResponse, JobType, JobStatus
+from app.schemas.job import (
+    JobCreate,
+    JobUpdate,
+    JobResponse,
+    JobType,
+    JobStatus,
+    SeniorityLevel,
+    WorkArrangement,
+)
 from app.schemas.user import UserRole
 from app.api.deps import get_current_user, require_roles
 
@@ -79,6 +87,8 @@ async def create_job(
         "salary_range": job_in.salary_range,
         "requirements": job_in.requirements or [],
         "category": job_in.category or "General",
+        "seniority": job_in.seniority.value if job_in.seniority else None,
+        "work_arrangement": job_in.work_arrangement.value if job_in.work_arrangement else None,
         "employer_id": current_user["id"],
         "status": JobStatus.ACTIVE.value,
         "created_at": now,
@@ -106,8 +116,15 @@ async def update_job(
     if existing_job["employer_id"] != current_user["id"] and current_user["role"] != UserRole.ADMIN.value:
         raise HTTPException(status_code=403, detail="Not authorized to edit this job posting")
         
-    update_data = {k: (v.value if isinstance(v, (JobType, JobStatus)) else v) 
-                   for k, v in job_in.model_dump().items() if v is not None}
+    update_data = {
+        k: (
+            v.value
+            if isinstance(v, (JobType, JobStatus, SeniorityLevel, WorkArrangement))
+            else v
+        )
+        for k, v in job_in.model_dump().items()
+        if v is not None
+    }
     update_data["updated_at"] = datetime.now(timezone.utc)
     
     await db.jobs.update_one({"_id": ObjectId(job_id)}, {"$set": update_data})
