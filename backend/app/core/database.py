@@ -47,6 +47,12 @@ async def init_db():
         # Saved Jobs collection indexes
         await db.saved_jobs.create_index([("user_id", 1), ("job_id", 1)], unique=True)
         await db.saved_jobs.create_index("user_id")
+
+        # Pipeline collaboration indexes
+        await db.scorecards.create_index([("application_id", 1), ("created_at", -1)])
+        await db.application_notes.create_index([("application_id", 1), ("created_at", -1)])
+        await db.pipeline_tasks.create_index([("application_id", 1), ("created_at", -1)])
+        await db.pipeline_audit_events.create_index([("application_id", 1), ("created_at", -1)])
         
         logger.info("MongoDB indexes verified successfully.")
     except Exception as e:

@@ -96,6 +96,22 @@ export const talentAPI = {
     api.get('/api/v1/talent/health'),
 };
 
+export const pipelineAPI = {
+  getStages: (jobId) => api.get(`/api/v1/pipeline/jobs/${jobId}/stages`),
+  updateStages: (jobId, stages) => api.put(`/api/v1/pipeline/jobs/${jobId}/stages`, { stages }),
+  getReviewers: (jobId) => api.get(`/api/v1/pipeline/jobs/${jobId}/reviewers`),
+  assignReviewer: (jobId, data) => api.post(`/api/v1/pipeline/jobs/${jobId}/reviewers`, data),
+  transitionStage: (appId, data) => api.post(`/api/v1/pipeline/applications/${appId}/transition`, data),
+  getHistory: (appId) => api.get(`/api/v1/pipeline/applications/${appId}/history`),
+  getScorecards: (appId) => api.get(`/api/v1/pipeline/applications/${appId}/scorecards`),
+  submitScorecard: (appId, data) => api.post(`/api/v1/pipeline/applications/${appId}/scorecards`, data),
+  getNotes: (appId) => api.get(`/api/v1/pipeline/applications/${appId}/notes`),
+  addNote: (appId, data) => api.post(`/api/v1/pipeline/applications/${appId}/notes`, data),
+  getTasks: (appId) => api.get(`/api/v1/pipeline/applications/${appId}/tasks`),
+  createTask: (appId, data) => api.post(`/api/v1/pipeline/applications/${appId}/tasks`, data),
+  updateTask: (taskId, status) => api.patch(`/api/v1/pipeline/tasks/${taskId}`, { status }),
+};
+
 export const salaryAPI = {
   tracks: () => api.get('/api/v1/salary/tracks'),
   track: (id) => api.get(`/api/v1/salary/tracks/${id}`),
