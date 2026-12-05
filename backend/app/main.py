@@ -9,6 +9,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
 from app.core.database import client, db, init_db
+from app.services.retention_jobs import start_scheduler, stop_scheduler
 from app.api.v1.auth import router as auth_router
 from app.api.v1.jobs import router as jobs_router
 from app.api.v1.applications import router as applications_router
@@ -18,6 +19,8 @@ from app.api.v1.uploads import router as uploads_router
 from app.api.v1.messages import router as messages_router
 from app.api.v1.salary import router as salary_router
 from app.api.v1.ai import router as ai_router
+from app.api.v1.notifications import router as notifications_router
+from app.api.v1.screening import router as screening_router
 from app.sockets.message_socket import socket_app
 
 logger = logging.getLogger("jobify")
@@ -47,7 +50,18 @@ async def lifespan(app: FastAPI):
         await init_db()
     except Exception as e:
         logger.warning(f"MongoDB unavailable at startup: {e}. The server will start, but DB-dependent endpoints will fail.")
+    
+    # Start background job scheduler
+    scheduler = start_scheduler()
+    print("Background job scheduler started")
+    
     yield
+    
+    try:
+        stop_scheduler()
+        print("Background job scheduler stopped")
+    except Exception:
+        pass
     try:
         client.close()
     except Exception:
@@ -88,6 +102,8 @@ app.include_router(uploads_router, prefix="/api/v1")
 app.include_router(messages_router, prefix="/api/v1")
 app.include_router(salary_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
+app.include_router(notifications_router, prefix="/api/v1")
+app.include_router(screening_router, prefix="/api/v1")
 
 # Mount Socket.IO ASGI app at /socket.io
 app.mount("/socket.io", socket_app)

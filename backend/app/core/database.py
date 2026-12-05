@@ -30,6 +30,9 @@ async def init_db():
         await db.users.create_index("skills")
         await db.users.create_index("gender")
         await db.users.create_index("education")
+        # One Google subject maps to exactly one account; sparse keeps existing
+        # password-only users (no google_id field) out of the index.
+        await db.users.create_index("google_id", unique=True, sparse=True)
         
         # Jobs collection indexes
         await db.jobs.create_index([("title", "text"), ("description", "text"), ("company_name", "text"), ("location", "text")])
@@ -53,10 +56,59 @@ async def init_db():
         await db.applications.create_index([("job_id", 1), ("seeker_id", 1)], unique=True)
         await db.applications.create_index("seeker_id")
         await db.applications.create_index("job_id")
+        # Withdrawn records are retained for one year; a maintenance purge can
+        # find expired rows cheaply through this index.
+        await db.applications.create_index("retention_until", sparse=True)
+
+        # In-app notifications (never the source of truth, only a delivery log)
+        await db.notifications.create_index([("user_id", 1), ("created_at", -1)])
+        await db.notifications.create_index(
+            [("user_id", 1), ("dedupe_key", 1)], unique=True, sparse=True
+        )
 
         # Saved Jobs collection indexes
         await db.saved_jobs.create_index([("user_id", 1), ("job_id", 1)], unique=True)
         await db.saved_jobs.create_index("user_id")
+        
+        # Screening reports collection indexes
+        await db.screening_reports.create_index([("application_id", 1)], unique=True)
+        await db.screening_reports.create_index("job_id")
+        await db.screening_reports.create_index("candidate_id")
+        await db.screening_reports.create_index("status")
+        await db.screening_reports.create_index("created_at")
+        
+        # Screening report history collection indexes
+        await db.screening_report_history.create_index([("report_id", 1), ("performed_at", -1)])
+        
+        # Screening errors collection indexes
+        await db.screening_errors.create_index([("report_id", 1), ("status", 1)])
+        await db.screening_errors.create_index("reported_by")
+        
+        # Resume documents collection indexes
+        await db.resume_documents.create_index([("candidate_id", 1), ("created_at", -1)])
+        await db.resume_documents.create_index("candidate_id")
+        await db.resume_documents.create_index("processing_status")
+        await db.resume_documents.create_index("consent_status")
+        await db.resume_documents.create_index("is_deleted")
+        await db.resume_documents.create_index("deletion_scheduled_at", sparse=True)
+        await db.resume_documents.create_index("checksum", sparse=True)
+        await db.resume_documents.create_index("storage_key", unique=True)
+        
+        # Audit events collection indexes
+        await db.audit_events.create_index([("actor_id", 1), ("timestamp", -1)])
+        await db.audit_events.create_index([("organization_id", 1), ("timestamp", -1)])
+        await db.audit_events.create_index([("resource_type", 1), ("resource_id", 1), ("timestamp", -1)])
+        await db.audit_events.create_index("action")
+        await db.audit_events.create_index("category")
+        await db.audit_events.create_index("severity")
+        await db.audit_events.create_index("timestamp")
+        
+        # Abuse reports collection indexes
+        await db.abuse_reports.create_index([("reporter_id", 1), ("created_at", -1)])
+        await db.abuse_reports.create_index([("reported_user_id", 1), ("created_at", -1)])
+        await db.abuse_reports.create_index([("status", 1), ("created_at", -1)])
+        await db.abuse_reports.create_index("category")
+        await db.abuse_reports.create_index([("reported_resource_type", 1), ("reported_resource_id", 1)])
         
         logger.info("MongoDB indexes verified successfully.")
     except Exception as e:
