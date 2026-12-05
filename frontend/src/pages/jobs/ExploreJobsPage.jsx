@@ -1,3 +1,13 @@
+<<<<<<< HEAD
+import React, { useEffect, useState } from "react";
+import CustomSelect from '../../components/CustomSelect';
+import { talentAPI } from '../../services/api';
+import { useToast } from '../../context/ToastContext';
+
+export default function ExploreJobsPage({
+  jobs,
+  user,
+=======
 import React, { useState } from 'react';
 import CustomSelect from '../../components/CustomSelect';
 import {
@@ -33,6 +43,7 @@ const formatSalary = (job) => {
 
 export default function ExploreJobsPage({
   jobs = [],
+>>>>>>> origin/main
   savedJobIds = [],
   searchCriteria = {},
   pagination = {},
@@ -42,15 +53,79 @@ export default function ExploreJobsPage({
   onApplyJob,
   onNavigate,
 }) {
+<<<<<<< HEAD
+  const { showError, showSuccess } = useToast();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedType, setSelectedType] = useState("all");
+  const [selectedLocation, setSelectedLocation] = useState("all");
+  const [minSalary, setMinSalary] = useState("0");
+=======
   // Draft filters stay local until Search is submitted; the applied criteria
   // live in App so the landing hero and Explore always agree.
   const [draft, setDraft] = useState(searchCriteria);
+>>>>>>> origin/main
   const [selectedJob, setSelectedJob] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [showRecommendations, setShowRecommendations] = useState(false);
+  const [recommendedJobs, setRecommendedJobs] = useState([]);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(false);
+  const [feedbackByJob, setFeedbackByJob] = useState({});
 
+<<<<<<< HEAD
+  const handleJobFeedback = async (jobId, rating) => {
+    try {
+      await talentAPI.submitFeedback({
+        target_id: jobId,
+        target_type: 'job',
+        job_id: jobId,
+        rating,
+      });
+      setFeedbackByJob((prev) => ({ ...prev, [jobId]: rating }));
+      showSuccess('Feedback recorded.');
+    } catch (error) {
+      showError(error.response?.data?.detail || 'Could not record feedback.');
+    }
+  };
+
+  useEffect(() => {
+    if (!showRecommendations || user?.role !== 'job_seeker') return undefined;
+    let active = true;
+    setRecommendationsLoading(true);
+    talentAPI.recommendedJobs({ top_k: 100 })
+      .then((response) => {
+        if (active) setRecommendedJobs(response.data || []);
+      })
+      .catch((error) => {
+        if (active) {
+          setRecommendedJobs([]);
+          showError(error.response?.data?.detail || 'Could not load semantic job recommendations.');
+        }
+      })
+      .finally(() => {
+        if (active) setRecommendationsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showRecommendations, user?.id, user?.role, showError]);
+
+  const jobsToDisplay = showRecommendations ? recommendedJobs : jobs;
+  const filtered = jobsToDisplay.filter((job) => {
+    const matchesSearch =
+      !searchQuery ||
+      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.company_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (job.tags &&
+        job.tags.some((t) =>
+          t.toLowerCase().includes(searchQuery.toLowerCase()),
+        ));
+=======
   // App remounts this page with a key derived from the applied criteria, so
   // `useState` always starts from the shared state without a sync effect.
   const setField = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
+>>>>>>> origin/main
 
   const submit = (event) => {
     if (event) event.preventDefault();
@@ -118,8 +193,29 @@ export default function ExploreJobsPage({
                 <span>Saved Jobs ({savedJobIds.length})</span>
               </button>
             )}
+<<<<<<< HEAD
+
+            {user?.role === 'job_seeker' && (
+              <button
+                onClick={() => setShowRecommendations((current) => !current)}
+                aria-pressed={showRecommendations}
+                className={`w-full sm:auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-colors border ${
+                  showRecommendations
+                    ? 'bg-primary text-on-primary border-primary'
+                    : 'bg-surface-container-low hover:bg-surface-container text-primary border-surface-container-high'
+                }`}
+              >
+                <span className="material-symbols-outlined text-sm">auto_awesome</span>
+                <span>{showRecommendations ? 'All Jobs' : 'For You'}</span>
+              </button>
+            )}
+
+            <span className="w-full sm:auto px-3 py-1.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold text-center">
+              {recommendationsLoading ? 'Finding matches…' : `${filtered.length} ${showRecommendations ? 'Recommended Roles' : 'Active Positions'}`}
+=======
             <span className="w-full sm:auto px-3 py-1.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold text-center">
               {total} published role{total === 1 ? '' : 's'}
+>>>>>>> origin/main
             </span>
           </div>
         </div>
@@ -233,6 +329,158 @@ export default function ExploreJobsPage({
 
       {/* Results */}
       <div className="space-y-4">
+<<<<<<< HEAD
+          {recommendationsLoading ? (
+            <div className="bg-surface-container-lowest rounded-2xl p-12 text-center border border-surface-container-high shadow-xs">
+              <span className="material-symbols-outlined text-3xl text-primary animate-pulse">auto_awesome</span>
+              <p className="text-sm text-on-surface-variant mt-2">Finding roles relevant to your profile…</p>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="bg-surface-container-lowest rounded-2xl p-12 text-center border border-surface-container-high shadow-xs">
+              <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">
+                search_off
+              </span>
+              <h3 className="font-headline-sm text-lg font-bold text-primary">
+                No Matching Positions Found
+              </h3>
+              <p className="text-xs text-on-surface-variant mt-1">
+                Try resetting your search query or discipline filter.
+              </p>
+              <button
+                onClick={() => {
+                  setSelectedCategory("all");
+                  setSelectedType("all");
+                  setSelectedLocation("all");
+                  setSearchQuery("");
+                }}
+                className="mt-4 px-5 py-2 rounded-full bg-primary-container text-on-primary text-xs font-bold"
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            filtered.map((job) => {
+              const isSaved = savedJobIds.includes(job.id);
+              return (
+                <div
+                  key={job.id}
+                  className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 hover:border-primary/40 transition-all hover:shadow-md group"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    {/* Role Title & Details */}
+                    <div className="flex items-start gap-4">
+                      <img
+                        src={
+                          job.logo ||
+                          `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`
+                        }
+                        alt={job.company_name}
+                        onError={(e) => {
+                          e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
+                        }}
+                        className="w-13 h-13 rounded-xl object-contain ring-1 ring-surface-container-high shrink-0 bg-surface-container-low"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap mb-1">
+                          <h3
+                            onClick={() => setSelectedJob(job)}
+                            className="font-headline-sm text-base sm:text-lg font-bold text-primary group-hover:text-primary-container cursor-pointer transition-colors"
+                          >
+                            {job.title}
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container text-[11px] font-bold">
+                            {job.job_type}
+                          </span>
+                          {showRecommendations && (
+                            <span
+                              className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold"
+                              title="A ranking signal, not a probability of being hired"
+                            >
+                              Match score {Math.round(job.score || 0)} / 100
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-on-surface-variant font-medium">
+                          {job.company_name} • {job.location} •{" "}
+                          <span className="text-primary font-semibold">
+                            {job.category}
+                          </span>
+                        </p>
+                        {showRecommendations && job.match_reasons?.length > 0 && (
+                          <p className="text-[11px] text-primary mt-2">
+                            {job.match_reasons[0]}
+                          </p>
+                        )}
+                        {showRecommendations && job.transferable_skills?.length > 0 && (
+                          <p className="text-[10px] text-on-surface-variant mt-1">
+                            Transferable: {job.transferable_skills.slice(0, 2).join('; ')}
+                          </p>
+                        )}
+                        {showRecommendations && job.uncertainty_note && (
+                          <p className="text-[10px] text-on-surface-variant/80 italic mt-1">
+                            {job.uncertainty_note}
+                          </p>
+                        )}
+                        {showRecommendations && (
+                          <div className="flex items-center gap-1.5 mt-2">
+                            <button
+                              type="button"
+                              onClick={() => handleJobFeedback(job.id, 'relevant')}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                feedbackByJob[job.id] === 'relevant'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                  : 'bg-surface-container-low text-on-surface-variant border-surface-container-high'
+                              }`}
+                            >
+                              Relevant
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleJobFeedback(job.id, 'not_relevant')}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                feedbackByJob[job.id] === 'not_relevant'
+                                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                  : 'bg-surface-container-low text-on-surface-variant border-surface-container-high'
+                              }`}
+                            >
+                              Not relevant
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Bookmark action */}
+                    <div className="flex items-center gap-1 self-start sm:self-auto">
+                      <button
+                        onClick={() => handleCopyLink(job)}
+                        title="Copy Job Link"
+                        className="p-2 rounded-full text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-lg">
+                          {copiedId === job.id ? "check" : "share"}
+                        </span>
+                      </button>
+
+                      <button
+                        onClick={() => onToggleSave(job)}
+                        title={
+                          isSaved ? "Remove from Saved" : "Save Opportunity"
+                        }
+                        className={`p-2 rounded-full transition-colors cursor-pointer ${
+                          isSaved
+                            ? "bg-secondary-container text-on-secondary-fixed"
+                            : "text-on-surface-variant hover:bg-surface-container hover:text-primary"
+                        }`}
+                      >
+                        <span
+                          className="material-symbols-outlined text-xl"
+                          style={{
+                            fontVariationSettings: isSaved
+                              ? "'FILL' 1"
+                              : "'FILL' 0",
+                          }}
+=======
         {jobs.length === 0 ? (
           <div className="bg-surface-container-lowest rounded-2xl p-12 text-center border border-surface-container-high shadow-xs">
             <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">search_off</span>
@@ -270,6 +518,7 @@ export default function ExploreJobsPage({
                         <h3
                           onClick={() => setSelectedJob(job)}
                           className="font-headline-sm text-base sm:text-lg font-bold text-primary group-hover:text-primary-container cursor-pointer transition-colors"
+>>>>>>> origin/main
                         >
                           {job.title}
                         </h3>

@@ -134,12 +134,33 @@ class StatusHistoryEntry(BaseModel):
     note: Optional[str] = Field(None, max_length=300)
 
 
+class WorkArrangement(str, Enum):
+    REMOTE = "remote"
+    HYBRID = "hybrid"
+    ONSITE = "onsite"
+
+
+class SeniorityLevel(str, Enum):
+    JUNIOR = "junior"
+    MID = "mid"
+    SENIOR = "senior"
+    LEAD = "lead"
+    EXECUTIVE = "executive"
+
+
 class JobCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=160)
     description: str = Field(..., min_length=10, max_length=20000)
     company_name: Optional[str] = Field(None, max_length=160)
     location: str = Field(..., min_length=1, max_length=200)
     job_type: JobType = JobType.FULL_TIME
+<<<<<<< HEAD
+    salary_range: Optional[str] = None
+    requirements: Optional[List[str]] = []
+    category: Optional[str] = "General"
+    seniority: Optional[SeniorityLevel] = None
+    work_arrangement: Optional[WorkArrangement] = None
+=======
     work_arrangement: WorkArrangement = WorkArrangement.ON_SITE
     seniority: SeniorityLevel = SeniorityLevel.MID
     min_experience_years: Optional[int] = Field(None, ge=0, le=60)
@@ -180,6 +201,7 @@ class JobCreate(BaseModel):
         ):
             raise ValueError("min_experience_years cannot be greater than max_experience_years.")
         return self
+>>>>>>> origin/main
 
 
 class JobUpdate(BaseModel):
@@ -207,6 +229,10 @@ class JobUpdate(BaseModel):
     application_deadline: Optional[datetime] = None
     clear_application_deadline: bool = False
     status: Optional[JobStatus] = None
+<<<<<<< HEAD
+    seniority: Optional[SeniorityLevel] = None
+    work_arrangement: Optional[WorkArrangement] = None
+=======
     status_note: Optional[str] = Field(None, max_length=300)
 
     @field_validator("salary_currency")
@@ -235,6 +261,7 @@ class JobUpdate(BaseModel):
 class JobStatusChange(BaseModel):
     status: JobStatus
     note: Optional[str] = Field(None, max_length=300)
+>>>>>>> origin/main
 
 
 class JobResponse(BaseModel):
@@ -251,6 +278,14 @@ class JobResponse(BaseModel):
     min_experience_years: Optional[int] = None
     max_experience_years: Optional[int] = None
     salary_range: Optional[str] = None
+<<<<<<< HEAD
+    requirements: List[str] = []
+    category: Optional[str] = "General"
+    seniority: Optional[SeniorityLevel] = None
+    work_arrangement: Optional[WorkArrangement] = None
+    employer_id: str
+    status: JobStatus
+=======
     salary_min: Optional[float] = None
     salary_max: Optional[float] = None
     salary_currency: str = "INR"
@@ -274,10 +309,31 @@ class JobResponse(BaseModel):
     location_source: str = "Employer-provided"
     published_at: Optional[datetime] = None
     closed_at: Optional[datetime] = None
+>>>>>>> origin/main
     created_at: datetime
     updated_at: datetime
 
 
+<<<<<<< HEAD
+class MatchEvidence(BaseModel):
+    source: str
+    label: str
+    detail: str
+
+
+class JobMatchResponse(JobResponse):
+    """An active job returned with candidate-specific matching signals."""
+    score: float
+    semantic_similarity: float
+    matched_skills: List[str] = Field(default_factory=list)
+    matched_requirements: List[str] = Field(default_factory=list)
+    match_reasons: List[str] = Field(default_factory=list)
+    evidence: List[MatchEvidence] = Field(default_factory=list)
+    transferable_skills: List[str] = Field(default_factory=list)
+    uncertainty_note: Optional[str] = None
+    matching_mode: str = "semantic"
+    model_version: Optional[str] = None
+=======
 class JobSearchPagination(BaseModel):
     page: int
     page_size: int
@@ -335,3 +391,4 @@ class JobTemplateCreate(BaseModel):
 
 class JobDuplicateRequest(BaseModel):
     title: Optional[str] = Field(None, min_length=3, max_length=160)
+>>>>>>> origin/main

@@ -30,11 +30,17 @@ async def init_db():
         await db.users.create_index("skills")
         await db.users.create_index("gender")
         await db.users.create_index("education")
+        await db.users.create_index([("role", 1), ("discoverable_to_recruiters", 1)])
+        await db.users.create_index([("role", 1), ("discoverable_to_recruiters", 1), ("seniority", 1), ("work_arrangement", 1)])
         
         # Jobs collection indexes
         await db.jobs.create_index([("title", "text"), ("description", "text"), ("company_name", "text"), ("location", "text")])
         await db.jobs.create_index("employer_id")
         await db.jobs.create_index("status")
+<<<<<<< HEAD
+        await db.jobs.create_index([("status", 1), ("seniority", 1), ("work_arrangement", 1)])
+        
+=======
         await db.jobs.create_index([("status", 1), ("published_at", -1)])
         await db.jobs.create_index("category")
         await db.jobs.create_index("job_type")
@@ -49,6 +55,7 @@ async def init_db():
         await db.requisition_templates.create_index([("employer_id", 1), ("created_at", -1)])
         await db.requisition_templates.create_index("id", unique=True, sparse=True)
 
+>>>>>>> origin/main
         # Applications collection indexes
         await db.applications.create_index([("job_id", 1), ("seeker_id", 1)], unique=True)
         await db.applications.create_index("seeker_id")
@@ -57,6 +64,12 @@ async def init_db():
         # Saved Jobs collection indexes
         await db.saved_jobs.create_index([("user_id", 1), ("job_id", 1)], unique=True)
         await db.saved_jobs.create_index("user_id")
+
+        # Pipeline collaboration indexes
+        await db.scorecards.create_index([("application_id", 1), ("created_at", -1)])
+        await db.application_notes.create_index([("application_id", 1), ("created_at", -1)])
+        await db.pipeline_tasks.create_index([("application_id", 1), ("created_at", -1)])
+        await db.pipeline_audit_events.create_index([("application_id", 1), ("created_at", -1)])
         
         logger.info("MongoDB indexes verified successfully.")
     except Exception as e:

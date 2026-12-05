@@ -423,6 +423,7 @@ export default function App() {
           <ExploreJobsPage
             key={`explore-${JSON.stringify(searchCriteria)}`}
             jobs={jobs}
+            user={user}
             savedJobIds={savedJobIds}
             searchCriteria={searchCriteria}
             pagination={searchPagination}
@@ -481,6 +482,10 @@ export default function App() {
             applications={applications}
             savedJobs={savedJobs}
             user={user}
+            onUserUpdate={(updatedUser) => {
+              setUser(updatedUser);
+              localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
+            }}
             onNavigate={(tab) => setActiveTab(tab)}
             onSelectJob={openApplyModal}
           />

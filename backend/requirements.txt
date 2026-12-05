@@ -12,3 +12,4 @@ python-multipart>=0.0.9
 pdfplumber>=0.11.0
 google-generativeai>=0.7.0
 google-generativeai
+fastembed>=0.7.3

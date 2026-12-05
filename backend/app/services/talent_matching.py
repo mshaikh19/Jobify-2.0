@@ -17,8 +17,138 @@ and to swap in for an AI/ML model later.
 from __future__ import annotations
 
 import re
+<<<<<<< HEAD
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+
+_SKILL_ALIASES: Dict[str, str] = {
+    "js": "javascript",
+    "ts": "typescript",
+    "py": "python",
+    "postgres": "postgresql",
+    "k8s": "kubernetes",
+    "node": "node.js",
+    "nodejs": "node.js",
+    "reactjs": "react",
+    "vuejs": "vue.js",
+    "vue": "vue.js",
+    "nextjs": "next.js",
+    "aws": "amazon web services",
+    "gcp": "google cloud",
+    "ml": "machine learning",
+    "ai": "artificial intelligence",
+}
+
+_TRANSFERABLE_GROUPS: List[set[str]] = [
+    {"react", "vue.js", "angular", "next.js", "svelte", "typescript", "javascript"},
+    {"postgresql", "mysql", "sql", "sqlite", "mongodb", "redis"},
+    {"amazon web services", "google cloud", "azure", "docker", "kubernetes", "terraform"},
+    {"fastapi", "django", "flask", "express", "spring boot", "node.js"},
+    {"pytorch", "tensorflow", "scikit-learn", "pandas", "numpy", "machine learning"},
+    {"python", "go", "java", "c#", "rust"},
+]
+
+
+def normalize_skill(skill: str) -> str:
+    """Normalize a skill string and resolve common aliases."""
+    norm = _normalize(skill)
+    return _SKILL_ALIASES.get(norm, norm)
+
+
+class MatchingMetrics:
+    """Thread-safe in-memory observability for semantic matching."""
+
+    def __init__(self, model_name: str = DEFAULT_EMBEDDING_MODEL) -> None:
+        self._lock = threading.Lock()
+        self.model_name = model_name
+        self.model_loaded = False
+        self.model_load_ms: Optional[float] = None
+        self.total_requests = 0
+        self.error_count = 0
+        self.fallback_count = 0
+        self.cache_hits = 0
+        self.cache_misses = 0
+        self._total_latency_ms = 0.0
+        self.last_latency_ms: Optional[float] = None
+
+    def record_model_load(self, duration_ms: float, model_name: str) -> None:
+        with self._lock:
+            self.model_loaded = True
+            self.model_load_ms = round(duration_ms, 2)
+            self.model_name = model_name
+
+    def record_cache(self, hits: int, misses: int) -> None:
+        with self._lock:
+            self.cache_hits += hits
+            self.cache_misses += misses
+
+    def record_request(self, latency_ms: float, *, error: bool = False, fallback: bool = False) -> None:
+        with self._lock:
+            self.total_requests += 1
+            self._total_latency_ms += latency_ms
+            self.last_latency_ms = round(latency_ms, 2)
+            if error:
+                self.error_count += 1
+            if fallback:
+                self.fallback_count += 1
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self._lock:
+            total_cache = self.cache_hits + self.cache_misses
+            return {
+                "model_name": self.model_name,
+                "model_loaded": self.model_loaded,
+                "model_load_ms": self.model_load_ms,
+                "total_requests": self.total_requests,
+                "error_count": self.error_count,
+                "error_rate": round(self.error_count / self.total_requests, 4) if self.total_requests else 0.0,
+                "fallback_count": self.fallback_count,
+                "cache_hits": self.cache_hits,
+                "cache_misses": self.cache_misses,
+                "cache_hit_rate": round(self.cache_hits / total_cache, 4) if total_cache else 0.0,
+                "avg_latency_ms": round(self._total_latency_ms / self.total_requests, 2) if self.total_requests else 0.0,
+                "last_latency_ms": self.last_latency_ms,
+            }
+
+
+class FastEmbedEncoder:
+    """Loads a local FastEmbed model only when semantic matching is first used."""
+
+    def __init__(self, model_name: Optional[str] = None, metrics: Optional[MatchingMetrics] = None) -> None:
+        import os
+
+        self.model_name = model_name or os.getenv(
+            "JOBIFY_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL
+        )
+        self._model = None
+        self._lock = threading.Lock()
+        self.metrics = metrics
+
+    def embed_texts(self, texts: Sequence[str]) -> List[List[float]]:
+        if not texts:
+            return []
+
+        with self._lock:
+            if self._model is None:
+                started = time.perf_counter()
+                from fastembed import TextEmbedding
+
+                self._model = TextEmbedding(model_name=self.model_name)
+                if self.metrics is not None:
+                    self.metrics.record_model_load(
+                        (time.perf_counter() - started) * 1000, self.model_name
+                    )
+            embeddings = self._model.embed(list(texts))
+            return [[float(value) for value in vector] for vector in embeddings]
+=======
 from dataclasses import dataclass, field
 from typing import Iterable, List, Optional, Sequence
+>>>>>>> origin/main
 
 
 def _normalize(text: str) -> str:
@@ -69,6 +199,13 @@ class MatchResult:
     breakdown: dict[str, float]
     matched_skills: List[str]
     matched_requirements: List[str]
+    semantic_similarity: float = 0.0
+    match_reasons: List[str] = field(default_factory=list)
+    evidence: List[dict[str, str]] = field(default_factory=list)
+    transferable_skills: List[str] = field(default_factory=list)
+    uncertainty_note: Optional[str] = None
+    matching_mode: str = "semantic"
+    model_version: Optional[str] = None
 
 
 @dataclass
@@ -80,6 +217,11 @@ class JobProfile:
     requirements: Sequence[str]
     location: str
     employer_id: str
+<<<<<<< HEAD
+    search_query: Optional[str] = None
+    seniority: Optional[str] = None
+    work_arrangement: Optional[str] = None
+=======
     # Structured requisition signals collected by the recruiter form.
     must_have_skills: Sequence[str] = field(default_factory=tuple)
     nice_to_have_skills: Sequence[str] = field(default_factory=tuple)
@@ -87,6 +229,7 @@ class JobProfile:
     min_experience_years: Optional[int] = None
     max_experience_years: Optional[int] = None
     work_arrangement: str = ""
+>>>>>>> origin/main
 
 
 @dataclass
@@ -98,9 +241,32 @@ class CandidateProfile:
     bio: Optional[str]
     location: str
     role: str
+<<<<<<< HEAD
+    profile_text: Optional[str] = None
+    seniority: Optional[str] = None
+    work_arrangement: Optional[str] = None
+    headline: Optional[str] = None
+    experience: Optional[str] = None
+
+
+@dataclass
+class JobMatchResult:
+    job_id: str
+    score: float
+    semantic_similarity: float
+    matched_skills: List[str]
+    matched_requirements: List[str]
+    match_reasons: List[str]
+    evidence: List[dict[str, str]] = field(default_factory=list)
+    transferable_skills: List[str] = field(default_factory=list)
+    uncertainty_note: Optional[str] = None
+    matching_mode: str = "semantic"
+    model_version: Optional[str] = None
+=======
     years_experience: Optional[int] = None
     headline: str = ""
     current_job_title: str = ""
+>>>>>>> origin/main
 
 
 @dataclass
@@ -133,8 +299,8 @@ class TalentMatchingService:
         self, requirements: Sequence[str], skills: Sequence[str]
     ) -> tuple[float, List[str], List[str]]:
         """Compute skill coverage and matched skills/requirements."""
-        req_tokens = [_normalize(r) for r in requirements if r]
-        skill_tokens = [_normalize(s) for s in skills if s]
+        req_tokens = [normalize_skill(r) for r in requirements if r]
+        skill_tokens = [normalize_skill(s) for s in skills if s]
 
         req_set = set(req_tokens)
         skill_set = set(skill_tokens)
@@ -147,13 +313,14 @@ class TalentMatchingService:
         matched_skills: List[str] = []
         matched_requirements: List[str] = []
         for skill in skills:
-            s_norm = _normalize(skill)
+            s_norm = normalize_skill(skill)
             if not s_norm:
                 continue
             for req in requirements:
                 if not req:
                     continue
-                if s_norm in _normalize(req) or _normalize(req) in s_norm:
+                r_norm = normalize_skill(req)
+                if s_norm in r_norm or r_norm in s_norm:
                     matched_skills.append(skill)
                     matched_requirements.append(req)
                     break
@@ -364,3 +531,379 @@ class TalentMatchingService:
             results = results[:top_k]
 
         return results
+
+
+def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
+    if not left or len(left) != len(right):
+        return 0.0
+    dot_product = sum(a * b for a, b in zip(left, right))
+    left_norm = sum(value * value for value in left) ** 0.5
+    right_norm = sum(value * value for value in right) ** 0.5
+    if left_norm == 0 or right_norm == 0:
+        return 0.0
+    return max(0.0, min(1.0, dot_product / (left_norm * right_norm)))
+
+
+def _find_transferable_skills(
+    requirements: Sequence[str],
+    skills: Sequence[str],
+    matched_requirements: Sequence[str],
+) -> List[str]:
+    """Identify candidate skills that are adjacent/transferable to unmet requirements."""
+    matched_req_norm = {normalize_skill(req) for req in matched_requirements}
+    transferable: List[str] = []
+    seen: set[str] = set()
+
+    for req in requirements:
+        r_norm = normalize_skill(req)
+        if not r_norm or r_norm in matched_req_norm:
+            continue
+        req_groups = [group for group in _TRANSFERABLE_GROUPS if r_norm in group]
+        if not req_groups:
+            continue
+        for skill in skills:
+            s_norm = normalize_skill(skill)
+            if not s_norm or s_norm == r_norm:
+                continue
+            if any(s_norm in group for group in req_groups):
+                label = f"{skill} (transferable to {req})"
+                if label not in seen:
+                    seen.add(label)
+                    transferable.append(label)
+    return transferable
+
+
+def _build_evidence_and_uncertainty(
+    candidate: CandidateProfile,
+    matched_skills: Sequence[str],
+    transferable_skills: Sequence[str],
+    semantic_score: float,
+    matching_mode: str,
+) -> tuple[List[dict[str, str]], str]:
+    """Build source-linked evidence items and a clear uncertainty/limitation note."""
+    evidence: List[dict[str, str]] = []
+    if matched_skills:
+        evidence.append({
+            "source": "skills",
+            "label": "Listed skills overlap",
+            "detail": ", ".join(matched_skills[:5]),
+        })
+    if transferable_skills:
+        evidence.append({
+            "source": "skills",
+            "label": "Transferable skills",
+            "detail": "; ".join(transferable_skills[:3]),
+        })
+    context_text = (candidate.headline or candidate.bio or candidate.experience or "").strip()
+    if context_text and (semantic_score > 0 or matching_mode == "lexical_fallback"):
+        snippet = context_text[:140] + ("..." if len(context_text) > 140 else "")
+        source_field = "headline" if candidate.headline else ("bio" if candidate.bio else "experience")
+        evidence.append({
+            "source": source_field,
+            "label": "Profile context",
+            "detail": snippet,
+        })
+
+    profile_len = len((candidate.profile_text or candidate.bio or "").strip())
+    if matching_mode == "lexical_fallback":
+        uncertainty_note = (
+            "Semantic model unavailable; ranked using deterministic keyword/skill fallback. "
+            "Review profile directly before making decisions."
+        )
+    elif profile_len < 60 or not candidate.skills:
+        uncertainty_note = (
+            "Limited profile detail provided; score is a rough ranking signal, not a hiring decision."
+        )
+    else:
+        uncertainty_note = (
+            "Decision-support ranking signal only — review full profile and qualifications directly."
+        )
+    return evidence, uncertainty_note
+
+
+class SemanticTalentMatchingService:
+    """Ranks profiles using embedding similarity plus explicit skill coverage."""
+
+    SEMANTIC_WEIGHT = 0.85
+    SKILL_COVERAGE_WEIGHT = 0.15
+
+    def __init__(
+        self,
+        embedder: Optional[Callable[[Sequence[str]], List[List[float]]]] = None,
+        model_version: str = DEFAULT_EMBEDDING_MODEL,
+    ) -> None:
+        self.embedder = embedder
+        self.model_version = model_version
+        self._lexical_matcher = TalentMatchingService()
+
+    @staticmethod
+    def job_text(job: JobProfile) -> str:
+        parts = [
+            job.title,
+            job.description,
+            job.category,
+            " ".join(job.requirements),
+            f"Seniority: {job.seniority}" if job.seniority else "",
+            f"Work arrangement: {job.work_arrangement}" if job.work_arrangement else "",
+            job.search_query or "",
+        ]
+        return "\n".join(part.strip() for part in parts if part and part.strip())[:16000]
+
+    @staticmethod
+    def candidate_text(candidate: CandidateProfile) -> str:
+        text = candidate.profile_text or "\n".join(
+            part.strip()
+            for part in [
+                candidate.headline or "",
+                candidate.bio or "",
+                candidate.experience or "",
+                " ".join(candidate.skills),
+            ]
+            if part and part.strip()
+        )
+        return text[:12000]
+
+    def rank_candidates(
+        self,
+        job: JobProfile,
+        candidates: Sequence[CandidateProfile],
+        job_embedding: Sequence[float],
+        candidate_embeddings: dict[str, Sequence[float]],
+        top_k: Optional[int] = None,
+    ) -> List[MatchResult]:
+        results = []
+        for candidate in candidates:
+            semantic_score = cosine_similarity(
+                job_embedding, candidate_embeddings.get(candidate.candidate_id, [])
+            )
+            coverage, matched_skills, matched_requirements = (
+                self._lexical_matcher._skills_coverage_score(
+                    job.requirements, candidate.skills
+                )
+            )
+            transferable_skills = _find_transferable_skills(
+                job.requirements, candidate.skills, matched_requirements
+            )
+            score = (
+                semantic_score * self.SEMANTIC_WEIGHT
+                + coverage * self.SKILL_COVERAGE_WEIGHT
+            ) * 100
+            reasons = []
+            if matched_skills:
+                reasons.append(
+                    "Listed skills match: " + ", ".join(matched_skills[:4])
+                )
+            if transferable_skills:
+                reasons.append(
+                    "Transferable skills: " + "; ".join(transferable_skills[:2])
+                )
+            if semantic_score > 0:
+                reasons.append(
+                    "Profile content is semantically similar to the role description."
+                )
+            evidence, uncertainty_note = _build_evidence_and_uncertainty(
+                candidate, matched_skills, transferable_skills, semantic_score, "semantic"
+            )
+
+            results.append(
+                MatchResult(
+                    candidate_id=candidate.candidate_id,
+                    score=round(score, 2),
+                    breakdown={
+                        "semantic_similarity": round(semantic_score * 100, 2),
+                        "listed_skill_coverage": round(coverage * 100, 2),
+                    },
+                    matched_skills=matched_skills,
+                    matched_requirements=matched_requirements,
+                    semantic_similarity=round(semantic_score, 4),
+                    match_reasons=reasons,
+                    evidence=evidence,
+                    transferable_skills=transferable_skills,
+                    uncertainty_note=uncertainty_note,
+                    matching_mode="semantic",
+                    model_version=self.model_version,
+                )
+            )
+
+        results.sort(key=lambda result: (-result.score, result.candidate_id))
+        return results[:top_k] if top_k is not None else results
+
+    def rank_jobs_for_candidate(
+        self,
+        candidate: CandidateProfile,
+        jobs: Sequence[JobProfile],
+        candidate_embedding: Sequence[float],
+        job_embeddings: dict[str, Sequence[float]],
+        top_k: Optional[int] = None,
+    ) -> List[JobMatchResult]:
+        results = []
+        for job in jobs:
+            semantic_score = cosine_similarity(
+                candidate_embedding, job_embeddings.get(job.job_id, [])
+            )
+            coverage, matched_skills, matched_requirements = (
+                self._lexical_matcher._skills_coverage_score(
+                    job.requirements, candidate.skills
+                )
+            )
+            transferable_skills = _find_transferable_skills(
+                job.requirements, candidate.skills, matched_requirements
+            )
+            score = (
+                semantic_score * self.SEMANTIC_WEIGHT
+                + coverage * self.SKILL_COVERAGE_WEIGHT
+            ) * 100
+            reasons = []
+            if matched_skills:
+                reasons.append(
+                    "Your listed skills match: " + ", ".join(matched_skills[:4])
+                )
+            if transferable_skills:
+                reasons.append(
+                    "Transferable skills: " + "; ".join(transferable_skills[:2])
+                )
+            if semantic_score > 0:
+                reasons.append(
+                    "Your profile is semantically similar to this role's description."
+                )
+            evidence, uncertainty_note = _build_evidence_and_uncertainty(
+                candidate, matched_skills, transferable_skills, semantic_score, "semantic"
+            )
+            results.append(
+                JobMatchResult(
+                    job_id=job.job_id,
+                    score=round(score, 2),
+                    semantic_similarity=round(semantic_score, 4),
+                    matched_skills=matched_skills,
+                    matched_requirements=matched_requirements,
+                    match_reasons=reasons,
+                    evidence=evidence,
+                    transferable_skills=transferable_skills,
+                    uncertainty_note=uncertainty_note,
+                    matching_mode="semantic",
+                    model_version=self.model_version,
+                )
+            )
+
+        results.sort(key=lambda result: (-result.score, result.job_id))
+        return results[:top_k] if top_k is not None else results
+
+    def rank_candidates_lexical_fallback(
+        self,
+        job: JobProfile,
+        candidates: Sequence[CandidateProfile],
+        top_k: Optional[int] = None,
+    ) -> List[MatchResult]:
+        """Deterministic non-AI fallback when the embedding model is unavailable."""
+        lexical_results = self._lexical_matcher.rank_candidates(job, candidates)
+        cand_map = {c.candidate_id: c for c in candidates}
+        enriched: List[MatchResult] = []
+        for res in lexical_results:
+            cand = cand_map.get(res.candidate_id)
+            if not cand:
+                continue
+            transferable = _find_transferable_skills(
+                job.requirements, cand.skills, res.matched_requirements
+            )
+            reasons = []
+            if res.matched_skills:
+                reasons.append("Listed skills match: " + ", ".join(res.matched_skills[:4]))
+            if transferable:
+                reasons.append("Transferable skills: " + "; ".join(transferable[:2]))
+            reasons.append("Ranked via deterministic keyword/skill fallback.")
+            evidence, uncertainty_note = _build_evidence_and_uncertainty(
+                cand, res.matched_skills, transferable, 0.0, "lexical_fallback"
+            )
+            enriched.append(
+                MatchResult(
+                    candidate_id=res.candidate_id,
+                    score=res.score,
+                    breakdown=res.breakdown,
+                    matched_skills=res.matched_skills,
+                    matched_requirements=res.matched_requirements,
+                    semantic_similarity=0.0,
+                    match_reasons=reasons,
+                    evidence=evidence,
+                    transferable_skills=transferable,
+                    uncertainty_note=uncertainty_note,
+                    matching_mode="lexical_fallback",
+                    model_version="lexical-fallback-v1",
+                )
+            )
+        return enriched[:top_k] if top_k is not None else enriched
+
+    def rank_jobs_lexical_fallback(
+        self,
+        candidate: CandidateProfile,
+        jobs: Sequence[JobProfile],
+        top_k: Optional[int] = None,
+    ) -> List[JobMatchResult]:
+        """Deterministic non-AI job recommendation fallback."""
+        results: List[JobMatchResult] = []
+        for job in jobs:
+            lexical_res = self._lexical_matcher.rank_candidates(job, [candidate])[0]
+            transferable = _find_transferable_skills(
+                job.requirements, candidate.skills, lexical_res.matched_requirements
+            )
+            reasons = []
+            if lexical_res.matched_skills:
+                reasons.append(
+                    "Your listed skills match: " + ", ".join(lexical_res.matched_skills[:4])
+                )
+            if transferable:
+                reasons.append("Transferable skills: " + "; ".join(transferable[:2]))
+            reasons.append("Ranked via deterministic keyword/skill fallback.")
+            evidence, uncertainty_note = _build_evidence_and_uncertainty(
+                candidate, lexical_res.matched_skills, transferable, 0.0, "lexical_fallback"
+            )
+            results.append(
+                JobMatchResult(
+                    job_id=job.job_id,
+                    score=lexical_res.score,
+                    semantic_similarity=0.0,
+                    matched_skills=lexical_res.matched_skills,
+                    matched_requirements=lexical_res.matched_requirements,
+                    match_reasons=reasons,
+                    evidence=evidence,
+                    transferable_skills=transferable,
+                    uncertainty_note=uncertainty_note,
+                    matching_mode="lexical_fallback",
+                    model_version="lexical-fallback-v1",
+                )
+            )
+        results.sort(key=lambda result: (-result.score, result.job_id))
+        return results[:top_k] if top_k is not None else results
+
+
+async def query_vector_index(
+    collection,
+    query_vector: Sequence[float],
+    *,
+    index_name: Optional[str],
+    filter_query: dict,
+    projection: dict,
+    limit: int,
+    num_candidates: int = 200,
+) -> Optional[List[dict]]:
+    """Query MongoDB $vectorSearch when configured; return None if unavailable."""
+    if not index_name or not query_vector:
+        return None
+    pipeline = [
+        {
+            "$vectorSearch": {
+                "index": index_name,
+                "path": "semantic_embedding",
+                "queryVector": list(query_vector),
+                "numCandidates": max(num_candidates, limit),
+                "limit": limit,
+                "filter": filter_query,
+            }
+        },
+        {"$project": projection},
+    ]
+    try:
+        cursor = collection.aggregate(pipeline)
+        return [doc async for doc in cursor]
+    except Exception:
+        # Atlas Vector Search may not be enabled on local/standard MongoDB; fall back to in-process scoring.
+        return None
