@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import api from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import LocationSelector from "../../components/LocationSelector";
+
+const GOOGLE_SCRIPT_ID = "google-gsi-client";
 
 export default function AuthPage({ onLoginSuccess }) {
   const { showError, showSuccess } = useToast();
   const [authMode, setAuthModeState] = useState(() => localStorage.getItem('jobify_auth_mode') || 'signin');
   const setAuthMode = (m) => { localStorage.setItem('jobify_auth_mode', m); setAuthModeState(m); };
   const [email, setEmail] = useState(() => localStorage.getItem('jobify_form_email') || '');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [firstName, setFirstName] = useState(() => localStorage.getItem('jobify_form_firstName') || '');
@@ -19,6 +23,7 @@ export default function AuthPage({ onLoginSuccess }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
   useEffect(() => {
     localStorage.setItem('jobify_form_email', email);
     localStorage.setItem('jobify_form_firstName', firstName);
@@ -27,6 +32,150 @@ export default function AuthPage({ onLoginSuccess }) {
     localStorage.setItem('jobify_form_role', role);
     localStorage.setItem('jobify_form_location', location);
   }, [email, firstName, lastName, companyName, role, location]);
+
+  const googleInitialised = useRef(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const completeLogin = (data) => {
+    const token = data.access_token;
+    const userData = data.user || {};
+
+    localStorage.setItem("jobify_token", token);
+    localStorage.setItem("jobify_user", JSON.stringify(userData));
+
+    const isNewUser = Boolean(data.is_new_user);
+    showSuccess(isNewUser ? "Account created! Let's complete your profile." : "Welcome back!");
+
+    setTimeout(() => {
+      onLoginSuccess({
+        ...userData,
+        email: userData.email || email,
+        full_name: userData.full_name || `${firstName} ${lastName}`.trim(),
+        role: userData.role || role,
+        company_name:
+          userData.company_name || (role === "employer" ? companyName : null),
+        redirectToOnboarding: isNewUser || !userData.onboarding_complete,
+      });
+    }, 700);
+  };
+
+  const googleErrorMessage = (error) => {
+    const detail = error.response?.data?.detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail.map((d) => d.msg || d.message || JSON.stringify(d)).join(", ");
+    }
+    if (detail) return JSON.stringify(detail);
+    return error.message || "Google sign-in failed";
+  };
+
+  // GIS returns a signed ID token. Only that token is sent to the backend; it is
+  // verified against Google's JWKS before an account is created or linked.
+  const handleGoogleCredential = async (googleResponse) => {
+    if (!googleResponse?.credential) {
+      setError("Google sign-in was cancelled.");
+      return;
+    }
+    setGoogleLoading(true);
+    setError("");
+    setMessage("");
+    try {
+      const response = await api.post("/api/v1/auth/google", {
+        credential: googleResponse.credential,
+        role,
+      });
+      completeLogin(response.data);
+    } catch (error) {
+      setError(googleErrorMessage(error));
+      console.error("Google auth error:", error);
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) return undefined;
+
+    let cancelled = false;
+    const initialise = () => {
+      if (cancelled || !window.google?.accounts?.id) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: handleGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      });
+      googleInitialised.current = true;
+    };
+
+    if (window.google?.accounts?.id) {
+      initialise();
+      return undefined;
+    }
+
+    const existing = document.getElementById(GOOGLE_SCRIPT_ID);
+    if (existing) {
+      existing.addEventListener("load", initialise);
+      return () => {
+        cancelled = true;
+        existing.removeEventListener("load", initialise);
+      };
+    }
+
+    const script = document.createElement("script");
+    script.id = GOOGLE_SCRIPT_ID;
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("load", initialise);
+    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+      script.removeEventListener("load", initialise);
+    };
+    // Re-initialise when the selected role changes so first-time accounts get
+    // the role the person chose on this form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
+  // Redirect fallback: used only when Google One Tap cannot render in this
+  // browser. It needs GOOGLE_CLIENT_SECRET on the server, so GIS remains the
+  // primary path.
+  const startGoogleRedirect = (clientId) => {
+    const redirectUri = `${import.meta.env.VITE_API_URL}/api/v1/auth/google/callback`;
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      state: role,
+      prompt: "select_account",
+    });
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  };
+
+  const handleGoogleSignIn = () => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      setError("Google sign-in not configured. Set VITE_GOOGLE_CLIENT_ID.");
+      return;
+    }
+
+    setError("");
+    if (window.google?.accounts?.id && googleInitialised.current) {
+      window.google.accounts.id.prompt((notification) => {
+        // One Tap can be unavailable (third-party storage blocked, unsupported
+        // browser). A real click is already in progress, so redirect instead.
+        if (notification?.isNotDisplayed?.()) {
+          startGoogleRedirect(clientId);
+        }
+      });
+      return;
+    }
+    startGoogleRedirect(clientId);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -218,9 +367,15 @@ export default function AuthPage({ onLoginSuccess }) {
             <div className="grid grid-cols-3 gap-2 mb-6 sm:grid-cols-3">
               <button
                 type="button"
-                className="flex items-center justify-center gap-1.5 h-12 px-3 sm:px-2 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-on-surface text-xs font-semibold border border-surface-container-high min-w-0"
+                onClick={handleGoogleSignIn}
+                disabled={loading || googleLoading}
+                title="Sign in with Google"
+                className="flex items-center justify-center gap-1.5 h-12 px-3 sm:px-2 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors text-on-surface text-xs font-semibold border border-surface-container-high min-w-0 disabled:opacity-60"
               >
-                <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
+                {googleLoading ? (
+                  <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
+                ) : (
+                  <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
                   <path
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                     fill="#4285F4"
@@ -238,6 +393,7 @@ export default function AuthPage({ onLoginSuccess }) {
                     fill="#EA4335"
                   ></path>
                 </svg>
+                )}
                 <span>Google</span>
               </button>
 
@@ -352,13 +508,25 @@ export default function AuthPage({ onLoginSuccess }) {
                     </a>
                   )}
                 </div>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-3.5 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-4 py-3.5 pr-12 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    <span className="material-symbols-outlined text-[18px]">
+                      {showPassword ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {authMode !== "signin" && (
@@ -366,13 +534,25 @@ export default function AuthPage({ onLoginSuccess }) {
                   <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
                     Confirm Password
                   </label>
-                  <input
-                    type="password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-4 py-3.5 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showConfirmPassword ? "text" : "password"}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-4 py-3.5 pr-12 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors"
+                      aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                    >
+                      <span className="material-symbols-outlined text-[18px]">
+                        {showConfirmPassword ? "visibility_off" : "visibility"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
 

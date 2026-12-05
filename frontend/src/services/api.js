@@ -40,7 +40,11 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    const url = error.config?.url || '';
+    // A rejected credential is a form error, not an expired session. Redirecting
+    // here would wipe the typed email/password and hide the server's message.
+    const isAuthAttempt = /\/auth\/(login|json-login|google|register)/.test(url);
+    if (error.response && error.response.status === 401 && !isAuthAttempt) {
       localStorage.removeItem('jobify_token');
       localStorage.removeItem('jobify_user');
       window.location.href = '/auth';
@@ -54,6 +58,8 @@ export default api;
 export const authAPI = {
   register: (userData) => api.post('/api/v1/auth/register', userData),
   login: (credentials) => api.post('/api/v1/auth/json-login', credentials),
+  googleLogin: ({ credential, role }) =>
+    api.post('/api/v1/auth/google', { credential, role }),
   me: () => api.get('/api/v1/auth/me'),
   updateProfile: (data) => api.put('/api/v1/auth/profile', data),
 };
@@ -79,11 +85,29 @@ export const jobsAPI = {
 
 export const applicationsAPI = {
   list: () => api.get('/api/v1/applications/my'),
+  get: (id) => api.get(`/api/v1/applications/${id}`),
   create: (data) => api.post('/api/v1/applications', data),
-  updateStatus: (id, status) =>
-    api.patch(`/api/v1/applications/${id}/status`, { status }),
-  withdraw: (id) => api.delete(`/api/v1/applications/${id}`),
+  updateStatus: (id, status, extra = {}) =>
+    api.patch(`/api/v1/applications/${id}/status`, { status, ...extra }),
+  withdraw: (id, reason) =>
+    api.delete(`/api/v1/applications/${id}`, { params: reason ? { reason } : {} }),
   byJob: (jobId) => api.get(`/api/v1/applications/job/${jobId}`),
+  updateReviewers: (id, reviewers) =>
+    api.patch(`/api/v1/applications/${id}/reviewers`, { reviewers }),
+  addEvaluation: (id, data) =>
+    api.post(`/api/v1/applications/${id}/evaluations`, data),
+  scheduleInterview: (id, data) =>
+    api.post(`/api/v1/applications/${id}/interviews`, data),
+  updateInterview: (id, interviewId, data) =>
+    api.patch(`/api/v1/applications/${id}/interviews/${interviewId}`, data),
+  respondToInterview: (id, interviewId, data) =>
+    api.post(`/api/v1/applications/${id}/interviews/${interviewId}/respond`, data),
+};
+
+export const notificationsAPI = {
+  list: (params) => api.get('/api/v1/notifications', { params }),
+  markRead: (id) => api.post(`/api/v1/notifications/${id}/read`),
+  markAllRead: () => api.post('/api/v1/notifications/read-all'),
 };
 
 export const savedJobsAPI = {
@@ -142,4 +166,27 @@ export const messagesAPI = {
 
 export const aiAPI = {
   suggestSkills: (data) => api.post('/api/v1/ai/suggest-skills', data),
+};
+
+export const adminAPI = {
+  getExpiredWithdrawals: () => api.get('/api/v1/admin/applications/expired-withdrawals'),
+  purgeExpiredWithdrawals: () => api.post('/api/v1/admin/applications/purge-withdrawn'),
+  getExpiredScreeningReports: () => api.get('/api/v1/admin/screening-reports/expired'),
+  purgeExpiredScreeningReports: () => api.post('/api/v1/admin/screening-reports/purge-expired'),
+  getScreeningReportStats: () => api.get('/api/v1/admin/screening-reports/stats'),
+  getSystemStats: () => api.get('/api/v1/admin/stats'),
+};
+
+export const screeningAPI = {
+  generate: (applicationId) => api.post('/api/v1/screening/generate', { application_id: applicationId }),
+  regenerate: (applicationId, reason) => api.post('/api/v1/screening/regenerate', { application_id: applicationId, reason }),
+  override: (applicationId, data) => api.post('/api/v1/screening/override', { application_id: applicationId, ...data }),
+  reportError: (applicationId, error_type, description, affected_field) => 
+    api.post('/api/v1/screening/report-error', { application_id: applicationId, error_type, description, affected_field }),
+  getReport: (applicationId) => api.get(`/api/v1/screening/report/${applicationId}`),
+  getHistory: (applicationId) => api.get(`/api/v1/screening/history/${applicationId}`),
+  getReviewQueue: (params) => api.get('/api/v1/screening/review-queue', { params }),
+  approve: (applicationId) => api.post(`/api/v1/screening/${applicationId}/approve`),
+  reject: (applicationId, reason) => api.post(`/api/v1/screening/${applicationId}/reject`, { reason }),
+  getStats: () => api.get('/api/v1/screening/stats'),
 };

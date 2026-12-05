@@ -255,15 +255,20 @@ export default function EmployerJobsPage({
                 <ol className="space-y-4">
                   {[...historyJob.status_history].reverse().map((entry, index) => (
                     <li key={index} className="flex gap-3">
-                      <span className="w-8 h-8 rounded-full bg-surface-container text-primary flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-base">flag</span>
+                      <span className={`w-8 h-8 rounded-full bg-surface-container flex items-center justify-center shrink-0 ${entry.event_type === 'withdrawal' ? 'bg-rose-100' : ''}`}>
+                        <span className={`material-symbols-outlined text-base ${entry.event_type === 'withdrawal' ? 'text-rose-600' : 'text-primary'}`}>
+                          {entry.event_type === 'withdrawal' ? 'logout' : 'flag'}
+                        </span>
                       </span>
                       <div>
-                        <p className="text-xs font-bold text-primary capitalize">{entry.status}</p>
+                        <p className={`text-xs font-bold ${entry.event_type === 'withdrawal' ? 'text-rose-600' : 'text-primary'} capitalize`}>
+                          {entry.event_type === 'withdrawal' ? 'Withdrawn' : entry.status}
+                        </p>
                         <p className="text-[11px] text-on-surface-variant">
-                          {formatDate(entry.changed_at)} · {entry.changed_by || 'System'}
+                          {formatDate(entry.at)} · {entry.changed_by || 'System'}
                         </p>
                         {entry.note && <p className="text-[11px] text-on-surface-variant mt-0.5">{entry.note}</p>}
+                        {entry.withdrawal_reason && <p className="text-[11px] text-rose-600 mt-0.5">Reason: {entry.withdrawal_reason}</p>}
                       </div>
                     </li>
                   ))}
