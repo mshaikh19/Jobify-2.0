@@ -20,6 +20,7 @@ import ApplicationsTrackerPage from './pages/candidate/ApplicationsTrackerPage';
 import SalaryIntelligencePage from './pages/career/SalaryIntelligencePage';
 import { ToastProvider } from './context/ToastContext';
 import { authAPI, jobsAPI, applicationsAPI, savedJobsAPI } from './services/api';
+import { DEFAULT_JOB_SEARCH, EMPTY_PAGINATION, buildJobSearchParams } from './utils/jobSearch';
 
 export default function App() {
   const [currentRole, setRole] = useState('job_seeker'); // 'job_seeker' | 'employer'
@@ -30,15 +31,35 @@ export default function App() {
   const [applications, setApplications] = useState([]);
   const [savedJobs, setSavedJobs] = useState([]);
   const [applyModalJob, setApplyModalJob] = useState(null);
+  const [applyModalSession, setApplyModalSession] = useState(0);
   const [isPostJobOpen, setIsPostJobOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [searchCriteria, setSearchCriteria] = useState(DEFAULT_JOB_SEARCH);
+  const [searchPagination, setSearchPagination] = useState(EMPTY_PAGINATION);
 
   // Persist active tab
   useEffect(() => {
     localStorage.setItem('jobify_active_tab', activeTab);
   }, [activeTab]);
+
+  // Guests still need real, published requisitions on the landing page.
+  useEffect(() => {
+    if (isAuthenticated) return;
+    let cancelled = false;
+    jobsAPI
+      .search(buildJobSearchParams({ page: 1, page_size: 6 }))
+      .then((res) => {
+        if (cancelled) return;
+        setJobs(res.data?.items || []);
+        setSearchPagination(res.data?.pagination || EMPTY_PAGINATION);
+      })
+      .catch(() => {
+        if (!cancelled) setJobs([]);
+      });
+    return () => { cancelled = true; };
+  }, [isAuthenticated]);
   useEffect(() => {
     const bootstrap = async () => {
       const token = localStorage.getItem('jobify_token');
@@ -121,9 +142,12 @@ export default function App() {
         }
         setApplications(allApps);
       } else {
-        // Fetch all active jobs for seeker
-        const jobsRes = await jobsAPI.list({ limit: 50 });
-        setJobs(jobsRes.data || []);
+        // Fetch published requisitions with the shared search contract.
+        const jobsRes = await jobsAPI.search(
+          buildJobSearchParams({ ...searchCriteria, page: 1, page_size: 50 }),
+        );
+        setJobs(jobsRes.data?.items || []);
+        setSearchPagination(jobsRes.data?.pagination || EMPTY_PAGINATION);
 
         // Fetch seeker's own applications
         const appsRes = await applicationsAPI.list();
@@ -148,6 +172,39 @@ export default function App() {
     setTimeout(() => setToastMessage(''), 3500);
   };
 
+  // A fresh key on every open guarantees the application form starts with
+  // empty answers even when the same requisition is applied to again.
+  const openApplyModal = (job) => {
+    setApplyModalSession((value) => value + 1);
+    setApplyModalJob(job);
+  };
+
+  // One search path for the landing hero and Explore. Filter changes reset to
+  // page 1; pagination and sorting pass an explicit page.
+  const runJobSearch = async (updates = {}, navigateToExplore = false) => {
+    const nextCriteria = { ...searchCriteria, ...updates };
+    if (!Object.prototype.hasOwnProperty.call(updates, 'page')) nextCriteria.page = 1;
+    setSearchCriteria(nextCriteria);
+    setLoading(true);
+    try {
+      const response = await jobsAPI.search(buildJobSearchParams(nextCriteria));
+      setJobs(response.data?.items || []);
+      setSearchPagination(response.data?.pagination || EMPTY_PAGINATION);
+    } catch (err) {
+      const msg = err.response?.data?.detail || err.message || 'Job search failed.';
+      showToast(msg);
+    } finally {
+      setLoading(false);
+    }
+    if (navigateToExplore) setActiveTab('explore');
+  };
+
+  const handleSearchFromLanding = (criteria) => {
+    // A landing search starts a fresh query; advanced Explore filters from a
+    // previous search must not silently narrow the new results.
+    runJobSearch({ ...DEFAULT_JOB_SEARCH, ...criteria }, true);
+  };
+
   const handleOpenMessage = (companyName) => {
     if (companyName && companyName.toLowerCase().includes('vercel')) {
       setActiveThreadId('thread-1');
@@ -162,19 +219,16 @@ export default function App() {
   };
 
   const handleApplySuccess = async (newApp) => {
-    try {
-      setLoading(true);
-      setApplications([newApp, ...applications]);
-      showToast(`Application successfully submitted to ${newApp.company_name}!`);
-      if (currentRole === 'job_seeker') {
+    // The modal already shows the success toast; this only keeps local state
+    // in sync so the tracker and pipeline reflect the new application.
+    setApplications((prev) => [newApp, ...prev]);
+    if (currentRole === 'job_seeker') {
+      try {
         const savedRes = await savedJobsAPI.list();
         setSavedJobs(savedRes.data || []);
+      } catch {
+        // Saved jobs are non-critical here; keep the submitted application.
       }
-    } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Application failed.';
-      showToast(msg);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -225,46 +279,54 @@ export default function App() {
   };
 
   const handleJobCreated = async (jobData) => {
+    const response = await jobsAPI.create(jobData);
+    const newJob = response.data;
+    setJobs([newJob, ...jobs]);
+    showToast(
+      `Requisition "${newJob.title}" ${newJob.status === 'draft' ? 'saved as a draft' : 'published successfully'}!`,
+    );
+    return newJob;
+  };
+
+  const handleChangeJobStatus = async (jobId, nextStatus) => {
+    const job = jobs.find(j => j.id === jobId);
+    if (!job || job.status === nextStatus) return;
     try {
       setLoading(true);
-      const requirements = Array.isArray(jobData.requirements)
-        ? jobData.requirements.filter(r => String(r).trim().length > 0)
-        : jobData.requirements
-          ? String(jobData.requirements).split('\n').filter(r => r.trim().length > 0)
-        : [];
-
-      const response = await jobsAPI.create({
-        title: jobData.title,
-        description: jobData.description || 'Join our executive team driving high-impact technical initiatives.',
-        company_name: jobData.company_name,
-        location: jobData.location,
-        job_type: jobData.job_type || 'Full-Time',
-        salary_range: jobData.salary_range,
-        requirements,
-        category: jobData.category || 'General',
-      });
-      const newJob = response.data;
-      setJobs([newJob, ...jobs]);
-      showToast(`Job "${newJob.title}" published successfully!`);
+      const response = await jobsAPI.updateStatus(jobId, { status: nextStatus });
+      setJobs(jobs.map(j => j.id === jobId ? response.data : j));
+      showToast(`Requisition "${job.title}" moved to ${nextStatus}.`);
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Job posting failed.';
+      const msg = err.response?.data?.detail || err.message || 'Status update failed.';
       showToast(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleToggleJobStatus = async (jobId) => {
-    const job = jobs.find(j => j.id === jobId);
-    if (!job) return;
+  const handleDuplicateJob = async (jobId) => {
     try {
       setLoading(true);
-      const newStatus = job.status === 'active' ? 'closed' : 'active';
-      const response = await jobsAPI.update(jobId, { status: newStatus });
-      setJobs(jobs.map(j => j.id === jobId ? { ...j, status: response.data.status } : j));
-      showToast(`Job "${job.title}" ${newStatus === 'active' ? 'activated' : 'closed'}.`);
+      const response = await jobsAPI.duplicate(jobId, {});
+      setJobs([response.data, ...jobs]);
+      showToast(`Requisition duplicated as "${response.data.title}" (draft).`);
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Status update failed.';
+      const msg = err.response?.data?.detail || err.message || 'Could not duplicate requisition.';
+      showToast(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveTemplate = async (job) => {
+    const name = window.prompt('Template name', `${job.title} template`);
+    if (!name) return;
+    try {
+      setLoading(true);
+      await jobsAPI.saveTemplate({ name, source_job_id: job.id, description: job.category });
+      showToast(`Template "${name}" saved for future requisitions.`);
+    } catch (err) {
+      const msg = err.response?.data?.detail || err.message || 'Could not save template.';
       showToast(msg);
     } finally {
       setLoading(false);
@@ -345,9 +407,13 @@ export default function App() {
       <main className="w-full">
         {activeTab === 'landing' && (
           <LandingPage
+            key={`landing-${searchCriteria.q}-${searchCriteria.location}-${searchCriteria.category}`}
             jobs={jobs}
-            onSelectJob={(job) => setApplyModalJob(job)}
-            onApplyJob={(job) => setApplyModalJob(job)}
+            searchCriteria={searchCriteria}
+            totalJobs={searchPagination.total || jobs.length}
+            onSearch={handleSearchFromLanding}
+            onSelectJob={openApplyModal}
+            onApplyJob={openApplyModal}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -355,11 +421,16 @@ export default function App() {
         {/* 1. Explore Jobs */}
         {activeTab === 'explore' && (
           <ExploreJobsPage
+            key={`explore-${JSON.stringify(searchCriteria)}`}
             jobs={jobs}
             user={user}
             savedJobIds={savedJobIds}
+            searchCriteria={searchCriteria}
+            pagination={searchPagination}
+            loading={loading}
+            onSearch={runJobSearch}
             onToggleSave={handleToggleSave}
-            onApplyJob={(job) => setApplyModalJob(job)}
+            onApplyJob={openApplyModal}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -388,7 +459,7 @@ export default function App() {
           <SavedJobsPage
             savedJobs={savedJobs}
             onRemoveSaved={(jobId) => setSavedJobs(savedJobs.filter(s => (s.job_id || s.id) !== jobId))}
-            onApplyJob={(job) => setApplyModalJob(job)}
+            onApplyJob={openApplyModal}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -416,7 +487,7 @@ export default function App() {
               localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
             }}
             onNavigate={(tab) => setActiveTab(tab)}
-            onSelectJob={(job) => setApplyModalJob(job)}
+            onSelectJob={openApplyModal}
           />
         )}
 
@@ -457,7 +528,9 @@ export default function App() {
         {activeTab === 'employer_jobs' && (
           <EmployerJobsPage
             jobs={jobs}
-            onToggleJobStatus={handleToggleJobStatus}
+            onChangeJobStatus={handleChangeJobStatus}
+            onDuplicateJob={handleDuplicateJob}
+            onSaveTemplate={handleSaveTemplate}
             onOpenPostJob={() => setIsPostJobOpen(true)}
             onNavigate={(tab) => setActiveTab(tab)}
           />
@@ -466,6 +539,7 @@ export default function App() {
         {activeTab === 'ats_pipeline' && (
           <AtsPipelinePage
             applications={applications}
+            jobs={jobs}
             onUpdateStatus={handleUpdateStatus}
             onNavigate={(tab) => setActiveTab(tab)}
           />
@@ -480,19 +554,28 @@ export default function App() {
       </main>
 
       {/* Reusable Modals */}
-      <JobApplyModal
-        job={applyModalJob}
-        isOpen={Boolean(applyModalJob)}
-        onClose={() => setApplyModalJob(null)}
-        onApplySuccess={handleApplySuccess}
-      />
+      {applyModalJob && (
+        <JobApplyModal
+          key={`apply-${applyModalJob.id}-${applyModalSession}`}
+          job={applyModalJob}
+          isOpen
+          onClose={() => setApplyModalJob(null)}
+          onApplySuccess={handleApplySuccess}
+        />
+      )}
 
       <PostJobModal
         isOpen={isPostJobOpen}
         onClose={() => setIsPostJobOpen(false)}
         onJobCreated={handleJobCreated}
+        user={user}
       />
 
+      {toastMessage && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-primary text-on-primary text-xs font-bold shadow-xl animate-fadeIn">
+          {toastMessage}
+        </div>
+      )}
       </div>
     </ToastProvider>
   );
