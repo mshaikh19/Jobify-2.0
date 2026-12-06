@@ -41,7 +41,10 @@ export default function LandingPage({
       (job.company_name || '').toLowerCase().includes(q);
     const matchesCategory = selectedCategory === 'all' ||
       (job.category || '').toLowerCase().includes(selectedCategory.toLowerCase());
-    return matchesRole && matchesCategory;
+    const matchesLocation = selectedLocation === 'all' ||
+      (selectedLocation === 'remote' && ((job.job_type || '').toLowerCase() === 'remote' || (job.location || '').toLowerCase().includes('remote'))) ||
+      (job.location || '').toLowerCase().includes(selectedLocation.toLowerCase());
+    return matchesRole && matchesCategory && matchesLocation;
   });
 
   // Every number on this page is derived from live requisition data. Nothing is
