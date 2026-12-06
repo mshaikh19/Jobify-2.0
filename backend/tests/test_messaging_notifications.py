@@ -15,8 +15,8 @@ def test_non_participant_cannot_create_conversation():
             msg_api.create_conversation(
                 ConversationCreate(
                     participant_ids=["user-a", "user-b"],
-                    participant_names={"user-a": "A", "user-b": "B"},
-                    participant_roles={"user-a": "employer", "user-b": "job_seeker"},
+                    participant_names=["A", "B"],
+                    participant_roles=["employer", "job_seeker"],
                 ),
                 {"id": "outsider-1"},
             )

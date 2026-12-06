@@ -13,11 +13,19 @@ class Settings:
     
     # HS256 requires a key of at least 32 bytes for a 256-bit signature.
     # Override this in production with a securely generated value.
-    SECRET_KEY: str = os.getenv(
-        "SECRET_KEY", "jobify-dev-only-secret-key-change-in-production-2026"
-    )
+    _DEV_DEFAULT_SECRET = "jobify-dev-only-secret-key-change-in-production-2026"
+    SECRET_KEY: str = os.getenv("SECRET_KEY", _DEV_DEFAULT_SECRET)
     ALGORITHM: str = os.getenv("ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
+    ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development").lower()
+
+    def validate_production(self) -> None:
+        if self.ENVIRONMENT == "production" and (
+            not self.SECRET_KEY or self.SECRET_KEY == self._DEV_DEFAULT_SECRET
+        ):
+            raise RuntimeError(
+                "SECRET_KEY must be set to a secure non-default value in production."
+            )
 
     # Comma-separated Google OAuth client IDs (one per deployed origin is fine).
     # Empty means Google sign-in is disabled; the route returns 503 instead of
