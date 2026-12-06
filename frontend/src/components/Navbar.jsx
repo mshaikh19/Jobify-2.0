@@ -32,7 +32,9 @@ export default function Navbar({
     { id: 'employer_jobs', label: 'Job Postings', icon: 'work' },
     { id: 'ats_pipeline', label: 'ATS Kanban', icon: 'view_kanban' },
     { id: 'talent_pool', label: 'Talent Pool', icon: 'groups' },
-    { id: 'messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 }
+    { id: 'screening_review', label: 'AI Screening', icon: 'psychology' },
+    { id: 'messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
+    { id: 'data_retention', label: 'Data Retention', icon: 'schedule' },
   ];
 
   const currentNavItems = (currentRole === 'job_seeker' ? seekerNavItems : employerNavItems).filter(item => {
@@ -46,6 +48,12 @@ export default function Navbar({
     if (activeTab !== 'landing') return true;
     if (currentRole === 'job_seeker') {
       return item.id === 'explore' || item.id === 'career_salary';
+    }
+    if (item.id === 'data_retention' && user?.role !== 'admin') {
+      return false;
+    }
+    if (item.id === 'screening_review' && user?.role !== 'employer') {
+      return false;
     }
     return item.id === 'employer_dashboard';
   });
@@ -167,9 +175,17 @@ export default function Navbar({
             )}
 
             {/* Action CTAs */}
-          {currentRole === 'employer' ? (
+          {isAuthenticated && user?.role === 'employer' ? (
             <button
               onClick={onOpenPostJob}
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-secondary-container text-on-secondary-fixed font-label-md text-xs font-bold hover:bg-secondary-fixed-dim transition-all shadow-[0_4px_16px_rgba(204,242,26,0.3)] cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">add_circle</span>
+              <span className="hidden sm:inline">Post a Job</span>
+            </button>
+          ) : !isAuthenticated && currentRole === 'employer' ? (
+            <button
+              onClick={() => handleNavClick('auth')}
               className="inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-secondary-container text-on-secondary-fixed font-label-md text-xs font-bold hover:bg-secondary-fixed-dim transition-all shadow-[0_4px_16px_rgba(204,242,26,0.3)] cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">add_circle</span>

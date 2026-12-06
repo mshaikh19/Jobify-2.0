@@ -1,18 +1,90 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useToast } from '../../context/ToastContext';
+import { notificationsAPI } from '../../services/api';
+import { useNotificationSocket } from '../../hooks/useNotificationSocket';
+
+function formatWhen(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleString();
+}
+
+function statusLabel(status, eventType) {
+  const labels = {
+    applied: 'Applied',
+    reviewed: 'Under Review',
+    interviewing: 'Interviewing',
+    accepted: 'Offer Extended',
+    rejected: 'Not Selected',
+    withdrawn: 'Withdrawn',
+  };
+  if (eventType === 'withdrawal') {
+    return 'Withdrawn';
+  }
+  return labels[status] || 'Applied';
+}
 
 export default function MyApplicationsPage({ 
   applications, 
   onNavigate, 
   onWithdrawApplication, 
-  onOpenMessage 
+  onOpenMessage,
+  onRespondToInterview,
+  user,
 }) {
-  const { showSuccess } = useToast();
+  const { showSuccess, showError } = useToast();
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMeetingApp, setActiveMeetingApp] = useState(null);
-  const [activeOfferApp, setActiveOfferApp] = useState(null);
   const [withdrawingId, setWithdrawingId] = useState(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [availabilityApp, setAvailabilityApp] = useState(null);
+  const [availabilitySlots, setAvailabilitySlots] = useState('');
+  const [availabilityMessage, setAvailabilityMessage] = useState('');
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const { lastNotification } = useNotificationSocket(user?.id ? localStorage.getItem('jobify_token') : null);
+
+  useEffect(() => {
+    let cancelled = false;
+    notificationsAPI
+      .list({ limit: 5 })
+      .then((res) => {
+        if (cancelled) return;
+        setNotifications(res.data?.items || []);
+        setUnreadCount(res.data?.unread_count || 0);
+      })
+      .catch(() => {
+        // Notifications are supplementary; the application record is canonical.
+      });
+    return () => { cancelled = true; };
+  }, [applications.length]);
+
+  // Handle real-time notifications from socket
+  useEffect(() => {
+    if (lastNotification) {
+      console.log('New real-time notification:', lastNotification);
+      // Add to notifications list (deduplicate by dedupe_key if needed)
+      setNotifications((prev) => {
+        const exists = prev.some(n => n.dedupe_key === lastNotification.dedupe_key);
+        if (exists) return prev;
+        return [lastNotification, ...prev].slice(0, 5);
+      });
+      setUnreadCount((count) => count + 1);
+    }
+  }, [lastNotification]);
+
+  const markNotificationRead = async (id) => {
+    try {
+      await notificationsAPI.markRead(id);
+      setNotifications((items) => items.map((item) => (
+        item.id === id ? { ...item, read_at: new Date().toISOString() } : item
+      )));
+      setUnreadCount((count) => Math.max(0, count - 1));
+    } catch {
+      showError('Could not mark the update as read.');
+    }
+  };
 
   const filtered = applications.filter(app => {
     const matchesFilter = filterStatus === 'all' || app.status === filterStatus;
@@ -34,6 +106,7 @@ export default function MyApplicationsPage({
   const interviewingCount = applications.filter(a => a.status === 'interviewing').length;
   const reviewedCount = applications.filter(a => a.status === 'reviewed').length;
   const offerCount = applications.filter(a => a.status === 'accepted').length;
+  const withdrawnCount = applications.filter(a => a.status === 'withdrawn').length;
 
   return (
     <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fadeIn">
@@ -63,6 +136,56 @@ export default function MyApplicationsPage({
           </button>
         </div>
       </div>
+
+      {/* Privacy-safe updates: titles and bodies come from the server and never
+          include reviewer identities or internal deliberation. */}
+      {notifications.length > 0 && (
+        <div className="bg-surface-container-lowest rounded-2xl border border-surface-container-high shadow-xs overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3 border-b border-surface-container-high/60">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-primary text-lg">notifications</span>
+              <h2 className="text-sm font-bold text-primary">Recent updates</h2>
+              {unreadCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed text-[10px] font-bold">
+                  {unreadCount} new
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => notificationsAPI.markAllRead().then(() => {
+                setNotifications([]);
+                setUnreadCount(0);
+              }).catch(() => showError('Could not clear updates.'))}
+              className="text-[11px] font-bold text-on-surface-variant hover:text-primary"
+            >
+              Mark all read
+            </button>
+          </div>
+          <ul className="divide-y divide-surface-container-high/50">
+            {notifications.slice(0, 4).map((item) => (
+              <li key={item.id} className="px-5 py-3 flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className={`text-xs ${item.read_at ? 'font-semibold text-on-surface-variant' : 'font-bold text-primary'}`}>
+                    {item.title}
+                  </p>
+                  {item.body && <p className="text-[11px] text-on-surface-variant mt-0.5">{item.body}</p>}
+                  <p className="text-[10px] text-outline mt-1">{formatWhen(item.created_at)}</p>
+                </div>
+                {!item.read_at && (
+                  <button
+                    type="button"
+                    onClick={() => markNotificationRead(item.id)}
+                    className="text-[10px] font-bold text-primary hover:underline shrink-0"
+                  >
+                    Mark read
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* KPI Highlights Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -158,7 +281,8 @@ export default function MyApplicationsPage({
             { id: 'reviewed', label: `Review (${reviewedCount})` },
             { id: 'applied', label: 'Applied' },
             { id: 'accepted', label: `Offers (${offerCount})` },
-            { id: 'rejected', label: 'Archived' }
+            { id: 'rejected', label: 'Archived' },
+            { id: 'withdrawn', label: `Withdrawn (${withdrawnCount})` }
           ].map(tab => (
             <button
               key={tab.id}
@@ -200,6 +324,13 @@ export default function MyApplicationsPage({
             const isOffer = app.status === 'accepted';
             const isInterview = app.status === 'interviewing';
             const isRejected = app.status === 'rejected';
+            const isWithdrawn = app.status === 'withdrawn';
+            const isClosed = isRejected || isWithdrawn || isOffer;
+            const latestInterview = [...(app.interviews || [])]
+              .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
+            const feedback = app.feedback || [];
+            const history = app.status_history || [];
+            const nextStep = app.next_step;
 
             return (
               <div
@@ -222,11 +353,13 @@ export default function MyApplicationsPage({
                             ? 'bg-secondary-container text-on-secondary-fixed'
                             : isInterview
                             ? 'bg-secondary/15 text-secondary'
+                            : isWithdrawn
+                            ? 'bg-amber-100 text-amber-800'
                             : isRejected
                             ? 'bg-surface-container-high text-on-surface-variant'
                             : 'bg-primary-container/10 text-primary'
                         }`}>
-                          {app.status === 'accepted' ? 'Offer Extended' : app.status}
+                          {statusLabel(app.status)}
                         </span>
                       </div>
                       
@@ -237,11 +370,17 @@ export default function MyApplicationsPage({
                       <div className="flex items-center gap-4 text-[11px] text-on-surface-variant mt-1.5 flex-wrap">
                         <span className="flex items-center gap-1">
                           <span className="material-symbols-outlined text-sm">calendar_month</span>
-                          Submitted {new Date(app.created_at).toLocaleDateString()}
+                          Submitted {new Date(app.applied_at || app.created_at).toLocaleDateString()}
                         </span>
+                        {app.current_stage_name && (
+                          <span className="flex items-center gap-1">
+                            <span className="material-symbols-outlined text-sm">flag</span>
+                            {app.current_stage_name}
+                          </span>
+                        )}
                         <span className="flex items-center gap-1">
                           <span className="material-symbols-outlined text-sm">description</span>
-                          {app.resume_url ? 'Tailored Resume Attached' : 'Standard Executive Profile'}
+                          {app.resume_url ? 'Resume attached' : 'Profile application'}
                         </span>
                       </div>
                     </div>
@@ -257,13 +396,15 @@ export default function MyApplicationsPage({
                       <span>Message Recruiter</span>
                     </button>
                     
-                    <button
-                      onClick={() => setWithdrawingId(app.id)}
-                      className="text-on-surface-variant hover:text-rose-600 p-2 rounded-full transition-colors cursor-pointer"
-                      title="Withdraw Application"
-                    >
-                      <span className="material-symbols-outlined text-lg">delete_sweep</span>
-                    </button>
+                    {!isClosed && (
+                      <button
+                        onClick={() => { setWithdrawingId(app.id); setWithdrawReason(''); }}
+                        className="text-on-surface-variant hover:text-rose-600 p-2 rounded-full transition-colors cursor-pointer"
+                        title="Withdraw Application"
+                      >
+                        <span className="material-symbols-outlined text-lg">delete_sweep</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -271,7 +412,7 @@ export default function MyApplicationsPage({
                 <div className="bg-surface-container-low p-5 rounded-2xl border border-surface-container-high/60">
                   <div className="grid grid-cols-4 gap-2 relative">
                     {stages.map((stage, idx) => {
-                      const isPassed = !isRejected && currentStageIndex >= idx;
+                      const isPassed = !isClosed && currentStageIndex >= idx;
                       const isCurrent = app.status === stage.key;
 
                       return (
@@ -300,7 +441,35 @@ export default function MyApplicationsPage({
                   </div>
                 </div>
 
-                {/* Conditional Dynamic Panels: Interview / Offer / Feedback */}
+                {/* The server decides what the candidate may see next; this
+                    banner never includes reviewer notes or internal scores. */}
+                {nextStep && (
+                  <div className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                    nextStep.action_required
+                      ? 'bg-amber-50 border-amber-200'
+                      : 'bg-surface-container-low border-surface-container-high/60'
+                  }`}>
+                    <span className={`material-symbols-outlined text-lg shrink-0 ${
+                      nextStep.action_required ? 'text-amber-700' : 'text-primary'
+                    }`}>
+                      {nextStep.action_required ? 'assignment_late' : 'info'}
+                    </span>
+                    <div className="min-w-0">
+                      <p className={`text-xs font-bold ${nextStep.action_required ? 'text-amber-900' : 'text-primary'}`}>
+                        {nextStep.label}
+                      </p>
+                      {nextStep.detail && (
+                        <p className="text-[11px] text-on-surface-variant mt-0.5">{nextStep.detail}</p>
+                      )}
+                      {isWithdrawn && app.retention_until && (
+                        <p className="text-[10px] text-on-surface-variant mt-1">
+                          Retained until {new Date(app.retention_until).toLocaleDateString()} (12-month retention policy).
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {isInterview && (
                   <div className="p-5 rounded-2xl bg-secondary-container/15 border border-secondary-container/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-start gap-3.5">
@@ -309,28 +478,64 @@ export default function MyApplicationsPage({
                       </div>
                       <div>
                         <span className="text-[10px] uppercase font-bold text-secondary tracking-wider block">
-                          Next Stage: {app.interview_stage || 'Live Video Round'}
+                          {latestInterview?.stage_name || 'Interview'}
+                          {latestInterview?.reminder_due ? ' · Reminder' : ''}
                         </span>
                         <h4 className="text-sm font-bold text-primary mt-0.5">
-                          {app.interview_date ? new Date(app.interview_date).toLocaleString() : 'Friday at 3:00 PM EST'}
+                          {latestInterview?.scheduled_at
+                            ? formatWhen(latestInterview.scheduled_at)
+                            : latestInterview
+                            ? 'Waiting for a confirmed time'
+                            : 'The hiring team will share details shortly'}
                         </h4>
-                        {app.interviewers && (
+                        {latestInterview && (
                           <p className="text-[11px] text-on-surface-variant mt-1">
-                            Executive Panel: {app.interviewers.join(', ')}
+                            {latestInterview.duration_minutes} minutes · {latestInterview.mode}
+                            {latestInterview.interviewer_names?.length
+                              ? ` · Panel: ${latestInterview.interviewer_names.join(', ')}`
+                              : ''}
+                          </p>
+                        )}
+                        {latestInterview?.note && (
+                          <p className="text-[11px] text-on-surface-variant mt-1">{latestInterview.note}</p>
+                        )}
+                        {latestInterview?.candidate_slots?.length > 0 && (
+                          <p className="text-[11px] text-on-surface-variant mt-1">
+                            Your availability: {latestInterview.candidate_slots.map(formatWhen).join(' · ')}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => setActiveMeetingApp(app)}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-bold text-xs shadow-xs transition-all cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-sm">video_call</span>
-                        <span>Join Video Room</span>
-                      </button>
-                    </div>
+                    {latestInterview && ['proposed', 'scheduled'].includes(latestInterview.status) && (
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        {latestInterview.action_required && latestInterview.scheduled_at && (
+                          <button
+                            onClick={() => onRespondToInterview?.(app.id, latestInterview.id, { action: 'accept' })}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-bold text-xs shadow-xs transition-all cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-sm">check_circle</span>
+                            <span>Confirm time</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => { setAvailabilityApp({ app, interview: latestInterview }); setAvailabilitySlots(''); setAvailabilityMessage(''); }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-surface-container hover:bg-surface-container-high text-primary font-bold text-xs transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-sm">edit_calendar</span>
+                          <span>Send availability</span>
+                        </button>
+                        {latestInterview.location && /^https?:\/\//i.test(latestInterview.location) && (
+                          <button
+                            onClick={() => setActiveMeetingApp({ ...app, interview: latestInterview })}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-primary-container text-on-primary font-bold text-xs shadow-xs transition-all cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-sm">video_call</span>
+                            <span>Join room</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -342,37 +547,72 @@ export default function MyApplicationsPage({
                       </div>
                       <div>
                         <span className="text-[10px] uppercase font-bold text-secondary-container tracking-wider block">
-                          Executive Compensation Extended
+                          Offer extended
                         </span>
                         <h4 className="text-sm font-bold text-on-primary mt-0.5">
-                          Formal Offer Package Delivered
+                          Review the offer with your hiring contact
                         </h4>
                         <p className="text-[11px] text-on-primary-container mt-1">
-                          Base + Incentive Equity grant disclosed with 14-day acceptance window.
+                          The commercial terms are shared privately by the hiring team, not through the ATS.
                         </p>
                       </div>
                     </div>
 
                     <button
-                      onClick={() => setActiveOfferApp(app)}
+                      onClick={() => onOpenMessage ? onOpenMessage(app.company_name) : onNavigate('messages')}
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed font-bold text-xs shadow-xs transition-all shrink-0 cursor-pointer"
                     >
-                      <span>Review Offer Terms</span>
+                      <span>Discuss offer</span>
                       <span className="material-symbols-outlined text-sm">arrow_forward</span>
                     </button>
                   </div>
                 )}
 
-                {app.recruiter_notes && (
-                  <div className="text-xs text-on-surface-variant bg-surface-container-low/70 p-4 rounded-xl border border-surface-container-high/60 flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-primary text-base shrink-0 mt-0.5">rate_review</span>
-                    <div>
-                      <span className="font-bold text-primary uppercase tracking-wider text-[10px] mr-1">
-                        Hiring Team Notes:
-                      </span>
-                      <span>{app.recruiter_notes}</span>
-                    </div>
+                {feedback.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] uppercase tracking-wider font-bold text-on-surface-variant">
+                      Shared feedback
+                    </h4>
+                    {feedback.map((entry) => (
+                      <div key={entry.id} className="text-xs bg-surface-container-low/70 p-4 rounded-xl border border-surface-container-high/60">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-primary">
+                            {entry.stage_name || 'Interview feedback'}
+                          </span>
+                          {entry.score ? (
+                            <span className="text-[10px] font-bold text-on-surface-variant">{entry.score}/5</span>
+                          ) : null}
+                        </div>
+                        <p className="text-on-surface-variant mt-1">{entry.summary}</p>
+                      </div>
+                    ))}
                   </div>
+                )}
+
+                {history.length > 0 && (
+                  <details className="rounded-xl border border-surface-container-high/60 bg-surface-container-low/50">
+                    <summary className="cursor-pointer px-4 py-3 text-[11px] font-bold text-primary flex items-center gap-2">
+                      <span className="material-symbols-outlined text-base">history</span>
+                      Status history ({history.length})
+                    </summary>
+                    <ol className="px-4 pb-3 space-y-2">
+                      {history.map((event) => (
+                        <li key={event.id} className="text-[11px] text-on-surface-variant flex items-start gap-2">
+                          <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
+                            event.event_type === 'withdrawal' ? 'bg-rose-500' : 'bg-primary'
+                          }`}></span>
+                          <span>
+                            <span className={`font-bold ${event.event_type === 'withdrawal' ? 'text-rose-600' : 'text-primary'}`}>
+                              {statusLabel(event.status, event.event_type)}
+                            </span>
+                            {' · '}{formatWhen(event.at)}
+                            {event.note ? ` · ${event.note}` : ''}
+                            {event.withdrawal_reason ? ` · Reason: ${event.withdrawal_reason}` : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
                 )}
 
               </div>
@@ -387,9 +627,9 @@ export default function MyApplicationsPage({
           <div className="bg-surface-container-lowest w-full max-w-lg rounded-3xl shadow-2xl border border-surface-container-high overflow-hidden">
             <div className="bg-primary-container p-6 text-on-primary flex items-center justify-between">
               <div>
-                <span className="text-[10px] uppercase font-bold text-secondary-container tracking-wider block">Jobify Encrypted Video</span>
-                <h3 className="font-headline-sm text-base font-bold text-on-primary mt-0.5">{activeMeetingApp.job_title}</h3>
-                <p className="text-xs text-on-primary-container">{activeMeetingApp.company_name}</p>
+                <span className="text-[10px] uppercase font-bold text-secondary-container tracking-wider block">Interview room</span>
+                <h3 className="font-headline-sm text-base font-bold text-on-primary mt-0.5">{activeMeetingApp.interview?.stage_name || 'Interview'}</h3>
+                <p className="text-xs text-on-primary-container">{activeMeetingApp.company_name} • {activeMeetingApp.job_title}</p>
               </div>
               <button onClick={() => setActiveMeetingApp(null)} className="text-on-primary-container hover:text-on-primary p-1">
                 <span className="material-symbols-outlined">close</span>
@@ -402,8 +642,8 @@ export default function MyApplicationsPage({
                   <div className="w-16 h-16 rounded-full bg-surface-container-lowest/15 mx-auto flex items-center justify-center mb-2">
                     <span className="material-symbols-outlined text-3xl text-secondary-container">account_circle</span>
                   </div>
-                  <p className="text-xs font-bold">Annie Chen (Executive Candidate)</p>
-                  <p className="text-[10px] text-on-primary-container">HD Camera & Microphone Verified</p>
+                  <p className="text-xs font-bold">{activeMeetingApp.seeker_name || 'Candidate'}</p>
+                  <p className="text-[10px] text-on-primary-container">Camera & microphone check before joining</p>
                 </div>
                 <div className="absolute bottom-3 left-3 bg-primary-container/80 backdrop-blur-md px-2.5 py-1 rounded-full text-[10px] text-secondary-container font-bold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-secondary-container animate-pulse"></span>
@@ -411,9 +651,13 @@ export default function MyApplicationsPage({
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-surface-container-low text-xs text-on-surface-variant flex items-center justify-between">
-                <span>Panelists Waiting:</span>
-                <span className="font-bold text-primary">Marcus Vance, Sarah Lin</span>
+              <div className="p-3 rounded-xl bg-surface-container-low text-xs text-on-surface-variant flex items-center justify-between gap-3">
+                <span>Panel:</span>
+                <span className="font-bold text-primary text-right">
+                  {activeMeetingApp.interview?.interviewer_names?.length
+                    ? activeMeetingApp.interview.interviewer_names.join(', ')
+                    : 'Hiring team'}
+                </span>
               </div>
             </div>
 
@@ -426,84 +670,111 @@ export default function MyApplicationsPage({
               </button>
               <button 
                 onClick={() => {
-                  showSuccess('Launching secure executive video session via Google Meet / Zoom bridge...');
+                  const url = activeMeetingApp.interview?.location;
+                  if (url) {
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                  } else {
+                    showError('The hiring team has not shared a meeting link yet.');
+                  }
                   setActiveMeetingApp(null);
                 }} 
                 className="px-6 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold shadow-sm"
               >
-                Enter Interview Room
+                Open Interview Room
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Offer Terms Modal */}
-      {activeOfferApp && (
+      {/* Candidate availability modal */}
+      {availabilityApp && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/80 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-surface-container-lowest w-full max-w-lg rounded-3xl shadow-2xl border border-surface-container-high overflow-hidden">
-            <div className="bg-primary-container p-6 text-on-primary flex items-center justify-between">
+          <div className="bg-surface-container-lowest w-full max-w-md rounded-3xl shadow-2xl border border-surface-container-high overflow-hidden">
+            <div className="bg-primary-container p-6 text-on-primary">
+              <span className="text-[10px] uppercase font-bold text-secondary-container tracking-wider block">
+                Interview availability
+              </span>
+              <h3 className="font-headline-sm text-base font-bold mt-0.5">
+                {availabilityApp.app.job_title}
+              </h3>
+              <p className="text-xs text-on-primary-container">{availabilityApp.app.company_name}</p>
+            </div>
+
+            <div className="p-6 space-y-4">
               <div>
-                <span className="text-[10px] uppercase font-bold text-secondary-container tracking-wider block">Executive Term Sheet</span>
-                <h3 className="font-headline-sm text-base font-bold text-on-primary mt-0.5">Formal Employment Offer</h3>
-                <p className="text-xs text-on-primary-container">{activeOfferApp.company_name} • {activeOfferApp.job_title}</p>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                  A time that works for you
+                </label>
+                <input
+                  type="datetime-local"
+                  value={availabilitySlots}
+                  onChange={(event) => setAvailabilitySlots(event.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                />
+                <p className="text-[10px] text-on-surface-variant mt-1">
+                  Times are interpreted in your local timezone.
+                </p>
               </div>
-              <button onClick={() => setActiveOfferApp(null)} className="text-on-primary-container hover:text-on-primary p-1">
-                <span className="material-symbols-outlined">close</span>
-              </button>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                  Message (optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={availabilityMessage}
+                  onChange={(event) => setAvailabilityMessage(event.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-surface-container-high text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                  placeholder="Anything the hiring team should know?"
+                />
+              </div>
             </div>
 
-            <div className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-surface-container-low">
-                  <span className="text-[10px] text-on-surface-variant uppercase font-bold block">Base Cash Compensation</span>
-                  <span className="text-base font-bold text-primary">$215,000 / yr</span>
-                </div>
-                <div className="p-3.5 rounded-xl bg-surface-container-low">
-                  <span className="text-[10px] text-on-surface-variant uppercase font-bold block">Equity Stock Grant</span>
-                  <span className="text-base font-bold text-secondary">0.25% (4-yr Vest)</span>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-surface-container-low space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-on-surface-variant font-medium">Upfront Sign-on Bonus:</span>
-                  <span className="font-bold text-primary">$35,000</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-on-surface-variant font-medium">Proposed Start Date:</span>
-                  <span className="font-bold text-primary">November 16, 2026</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-on-surface-variant font-medium">Acceptance Deadline:</span>
-                  <span className="font-bold text-amber-600">October 30, 2026</span>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-on-surface-variant leading-relaxed">
-                Full health, dental, vision, home office stipend ($3,000), and annual executive education budget included.
-              </p>
-            </div>
-
-            <div className="p-4 bg-surface-container-low border-t border-surface-container-high flex items-center justify-end gap-3">
-              <button 
+            <div className="p-4 bg-surface-container-low border-t border-surface-container-high flex items-center justify-between gap-2">
+              <button
                 onClick={() => {
-                  onOpenMessage ? onOpenMessage(activeOfferApp.company_name) : onNavigate('messages');
-                  setActiveOfferApp(null);
+                  onRespondToInterview?.(
+                    availabilityApp.app.id,
+                    availabilityApp.interview.id,
+                    { action: 'decline', message: availabilityMessage || undefined }
+                  );
+                  setAvailabilityApp(null);
                 }}
-                className="px-4 py-2 rounded-full text-xs font-bold text-primary hover:bg-surface-container"
+                className="px-4 py-2 rounded-full text-xs font-bold text-rose-600 hover:bg-rose-50"
               >
-                Discuss with Hiring Lead
+                Decline
               </button>
-              <button 
-                onClick={() => {
-                  showSuccess('Congratulations! Offer acceptance acknowledged. Formal DocuSign paperwork has been queued.');
-                  setActiveOfferApp(null);
-                }} 
-                className="px-6 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold shadow-sm"
-              >
-                Accept Offer
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setAvailabilityApp(null)}
+                  className="px-4 py-2 rounded-full text-xs font-bold text-on-surface-variant hover:text-on-surface"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => {
+                    const when = new Date(availabilitySlots);
+                    if (!availabilitySlots || Number.isNaN(when.getTime())) {
+                      showError('Choose a date and time first.');
+                      return;
+                    }
+                    onRespondToInterview?.(
+                      availabilityApp.app.id,
+                      availabilityApp.interview.id,
+                      {
+                        action: 'propose',
+                        slots: [when.toISOString()],
+                        message: availabilityMessage || undefined,
+                      }
+                    );
+                    setAvailabilityApp(null);
+                    showSuccess('Your availability was sent to the hiring team.');
+                  }}
+                  className="px-5 py-2 rounded-full bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed text-xs font-bold shadow-sm"
+                >
+                  Send availability
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -515,8 +786,21 @@ export default function MyApplicationsPage({
           <div className="bg-surface-container-lowest max-w-sm w-full rounded-2xl p-6 shadow-2xl border border-surface-container-high space-y-4">
             <h3 className="font-bold text-base text-primary">Withdraw Application?</h3>
             <p className="text-xs text-on-surface-variant leading-relaxed">
-              Are you sure you want to withdraw your candidacy? The hiring team will be notified and your application will be archived.
+              The hiring team will be notified. Your application and its history stay available
+              to you for 12 months before becoming eligible for deletion.
             </p>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                Reason (optional)
+              </label>
+              <textarea
+                rows={2}
+                value={withdrawReason}
+                onChange={(event) => setWithdrawReason(event.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-surface-container-high text-xs focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                placeholder="Accepted another offer, timing, etc."
+              />
+            </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button 
                 onClick={() => setWithdrawingId(null)}
@@ -527,7 +811,7 @@ export default function MyApplicationsPage({
               <button 
                 onClick={() => {
                   if (onWithdrawApplication) {
-                    onWithdrawApplication(withdrawingId);
+                    onWithdrawApplication(withdrawingId, withdrawReason || undefined);
                   }
                   setWithdrawingId(null);
                 }}

@@ -4,6 +4,7 @@ import JobApplyModal from './components/JobApplyModal';
 import PostJobModal from './components/PostJobModal';
 import LandingPage from './pages/public/LandingPage';
 import AuthPage from './pages/auth/AuthPage';
+import AuthCallbackPage from './pages/auth/AuthCallbackPage';
 import OnboardingPage from './pages/Onboarding/OnboardingPage';
 import ExploreJobsPage from './pages/jobs/ExploreJobsPage';
 import SavedJobsPage from './pages/jobs/SavedJobsPage';
@@ -14,6 +15,8 @@ import EmployerDashboardPage from './pages/employer/EmployerDashboardPage';
 import EmployerJobsPage from './pages/employer/EmployerJobsPage';
 import AtsPipelinePage from './pages/employer/AtsPipelinePage';
 import TalentPoolPage from './pages/employer/TalentPoolPage';
+import DataRetentionPage from './pages/admin/DataRetentionPage';
+import ScreeningReviewPage from './pages/employer/ScreeningReviewPage';
 import MessagesPage from './pages/messages/MessagesPage';
 import CandidateMessagesPage from './pages/candidate/CandidateMessagesPage';
 import ApplicationsTrackerPage from './pages/candidate/ApplicationsTrackerPage';
@@ -25,14 +28,19 @@ import { DEFAULT_JOB_SEARCH, EMPTY_PAGINATION, buildJobSearchParams } from './ut
 export default function App() {
   const [currentRole, setRole] = useState('job_seeker'); // 'job_seeker' | 'employer'
   const [user, setUser] = useState(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('jobify_token'));
   const [activeTab, setActiveTab] = useState(() => localStorage.getItem('jobify_active_tab') || 'landing');
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
   const [savedJobs, setSavedJobs] = useState([]);
   const [applyModalJob, setApplyModalJob] = useState(null);
   const [applyModalSession, setApplyModalSession] = useState(0);
-  const [isPostJobOpen, setIsPostJobOpen] = useState(false);
+  const [isPostJobOpen, setIsPostJobOpen] = useState(() => localStorage.getItem('jobify_post_job_open') === 'true');
+
+  // Persist Post Job modal open state
+  useEffect(() => {
+    localStorage.setItem('jobify_post_job_open', isPostJobOpen.toString());
+  }, [isPostJobOpen]);
   const [toastMessage, setToastMessage] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -43,6 +51,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('jobify_active_tab', activeTab);
   }, [activeTab]);
+
+  // Detect Google OAuth callback on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("auth_callback") === "true") {
+      setActiveTab("auth_callback");
+    }
+  }, [setActiveTab]);
 
   // Guests still need real, published requisitions on the landing page.
   useEffect(() => {
@@ -264,12 +280,16 @@ export default function App() {
     }
   };
 
-  const handleWithdrawApplication = async (appId) => {
+  const handleWithdrawApplication = async (appId, reason) => {
     try {
       setLoading(true);
-      await applicationsAPI.withdraw(appId);
-      setApplications(applications.filter(a => a.id !== appId));
-      showToast('Application withdrawn and archived.');
+      const response = await applicationsAPI.withdraw(appId, reason);
+      // Withdrawal is retained, not deleted: replace the record so the
+      // candidate still sees its history and one-year retention date.
+      setApplications(apps =>
+        apps.map(a => (a.id === appId ? response.data : a))
+      );
+      showToast('Application withdrawn. Your record is retained for 12 months.');
     } catch (err) {
       const msg = err.response?.data?.detail || err.message || 'Withdraw failed.';
       showToast(msg);
@@ -285,6 +305,7 @@ export default function App() {
     showToast(
       `Requisition "${newJob.title}" ${newJob.status === 'draft' ? 'saved as a draft' : 'published successfully'}!`,
     );
+    localStorage.removeItem('jobify_post_job_open');
     return newJob;
   };
 
@@ -338,12 +359,39 @@ export default function App() {
       setLoading(true);
       const response = await applicationsAPI.updateStatus(appId, newStatus);
       setApplications(apps =>
-        apps.map(a => a.id === appId ? { ...a, status: response.data.status } : a)
+        apps.map(a => (a.id === appId ? response.data : a))
       );
       showToast(`Candidate status updated to ${newStatus}.`);
     } catch (err) {
       const msg = err.response?.data?.detail || err.message || 'Status update failed.';
       showToast(msg);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApplicationUpdated = (updated) => {
+    if (!updated?.id) return;
+    setApplications(apps =>
+      apps.map(a => (a.id === updated.id ? { ...a, ...updated } : a))
+    );
+  };
+
+  const handleRespondToInterview = async (appId, interviewId, payload) => {
+    try {
+      setLoading(true);
+      const response = await applicationsAPI.respondToInterview(
+        appId,
+        interviewId,
+        payload
+      );
+      handleApplicationUpdated(response.data);
+      showToast('Your interview response was sent to the hiring team.');
+    } catch (err) {
+      const msg = err.response?.data?.detail || err.message || 'Could not send your response.';
+      showToast(msg);
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -442,6 +490,7 @@ export default function App() {
             onNavigate={(tab) => setActiveTab(tab)}
             onWithdrawApplication={handleWithdrawApplication}
             onOpenMessage={handleOpenMessage}
+            onRespondToInterview={handleRespondToInterview}
           />
         )}
 
@@ -500,6 +549,17 @@ export default function App() {
           />
         )}
 
+        {/* Google OAuth Callback Page */}
+        {activeTab === 'auth_callback' && (
+          <AuthCallbackPage
+            setActiveTab={setActiveTab}
+            setUser={setUser}
+            setIsAuthenticated={setIsAuthenticated}
+            setRole={setRole}
+            fetchDashboardData={fetchDashboardData}
+          />
+        )}
+
         {/* Onboarding Page */}
         {activeTab === 'onboarding' && (
           <OnboardingPage
@@ -516,22 +576,22 @@ export default function App() {
         )}
 
         {/* Employer Side Pages */}
-        {activeTab === 'employer_dashboard' && (
+        {activeTab === 'employer_dashboard' && isAuthenticated && user?.role === 'employer' && (
           <EmployerDashboardPage
             jobs={jobs}
             applications={applications}
-            onOpenPostJob={() => setIsPostJobOpen(true)}
+            onOpenPostJob={() => { if (isAuthenticated && user?.role === 'employer') setIsPostJobOpen(true); }}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
 
-        {activeTab === 'employer_jobs' && (
+        {activeTab === 'employer_jobs' && isAuthenticated && user?.role === 'employer' && (
           <EmployerJobsPage
             jobs={jobs}
             onChangeJobStatus={handleChangeJobStatus}
             onDuplicateJob={handleDuplicateJob}
             onSaveTemplate={handleSaveTemplate}
-            onOpenPostJob={() => setIsPostJobOpen(true)}
+            onOpenPostJob={() => { if (isAuthenticated && user?.role === 'employer') setIsPostJobOpen(true); }}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -541,6 +601,7 @@ export default function App() {
             applications={applications}
             jobs={jobs}
             onUpdateStatus={handleUpdateStatus}
+            onApplicationUpdated={handleApplicationUpdated}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -550,6 +611,14 @@ export default function App() {
             jobs={jobs}
             onNavigate={(tab) => setActiveTab(tab)}
           />
+        )}
+
+        {activeTab === 'screening_review' && isAuthenticated && user?.role === 'employer' && (
+          <ScreeningReviewPage onNavigate={setActiveTab} />
+        )}
+
+        {activeTab === 'data_retention' && isAuthenticated && user?.role === 'admin' && (
+          <DataRetentionPage />
         )}
       </main>
 
@@ -569,6 +638,7 @@ export default function App() {
         onClose={() => setIsPostJobOpen(false)}
         onJobCreated={handleJobCreated}
         user={user}
+        isAuthenticated={isAuthenticated}
       />
 
       {toastMessage && (

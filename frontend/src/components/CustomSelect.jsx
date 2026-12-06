@@ -1,8 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 
-export default function CustomSelect({ value, onChange, options, placeholder = 'Select', error = false, bordered = false, dropUp = false }) {
+export default function CustomSelect({ value, onChange, options, placeholder = 'Select', error = false, bordered = false, dropUp = false, autoDropUp = true, disabled = false }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [shouldDropUp, setShouldDropUp] = useState(dropUp);
   const wrapRef = useRef(null);
   const listRef = useRef(null);
 
@@ -22,6 +23,17 @@ export default function CustomSelect({ value, onChange, options, placeholder = '
       if (el) el.scrollIntoView({ block: 'nearest' });
     }
   }, [active, open]);
+
+  useLayoutEffect(() => {
+    if (open && autoDropUp && wrapRef.current) {
+      const rect = wrapRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const needsDropUp = spaceBelow < 220; // ~200px minimum for dropdown
+      setShouldDropUp(needsDropUp || dropUp);
+    } else {
+      setShouldDropUp(dropUp);
+    }
+  }, [open, autoDropUp, dropUp]);
 
   const handleKey = (e) => {
     if (!open) {
@@ -54,9 +66,10 @@ export default function CustomSelect({ value, onChange, options, placeholder = '
     <div ref={wrapRef} className={`relative w-full ${bordered ? 'px-3.5 py-2.5 rounded-xl border text-sm bg-surface-container-low ' + (error ? 'border-rose-500' : 'border-surface-container-high') : ''}`}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={handleKey}
-        className={`w-full flex items-center justify-between gap-2 py-0.5 bg-transparent text-xs font-medium focus:outline-none cursor-pointer ${error ? 'text-rose-600' : 'text-on-surface'}`}
+        onClick={() => !disabled && setOpen((o) => !o)}
+        onKeyDown={disabled ? undefined : handleKey}
+        disabled={disabled}
+        className={`w-full flex items-center justify-between gap-2 py-0.5 bg-transparent text-xs font-medium focus:outline-none ${disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'} ${error ? 'text-rose-600' : 'text-on-surface'}`}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
@@ -69,7 +82,7 @@ export default function CustomSelect({ value, onChange, options, placeholder = '
         <ul
           ref={listRef}
           role="listbox"
-          className={`absolute z-50 left-0 right-0 ${dropUp ? 'bottom-full mb-2' : 'mt-2'} max-h-56 overflow-y-auto overscroll-contain rounded-2xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1 animate-fadeIn`}
+          className={`absolute z-50 left-0 right-0 ${shouldDropUp ? 'bottom-full mb-2' : 'mt-2'} max-h-56 overflow-y-auto overscroll-contain rounded-2xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1 animate-fadeIn`}
         >
           {options.map((opt, idx) => {
             const isSelected = opt.value === value;
