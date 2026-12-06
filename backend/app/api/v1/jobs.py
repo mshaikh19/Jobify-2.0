@@ -7,9 +7,23 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
+<<<<<<< HEAD
+from app.core.database import db
+from app.schemas.job import (
+    JobCreate,
+    JobUpdate,
+    JobResponse,
+    JobType,
+    JobStatus,
+    SeniorityLevel,
+    WorkArrangement,
+)
+from app.schemas.user import UserRole
+=======
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
+>>>>>>> origin/main
 from app.api.deps import get_current_user, require_roles
 from app.core.database import db
 from app.schemas.job import (
@@ -634,8 +648,32 @@ async def create_job(
     job_in: JobCreate,
     current_user: dict = Depends(require_roles([UserRole.EMPLOYER, UserRole.ADMIN])),
 ):
+<<<<<<< HEAD
+    now = datetime.now(timezone.utc)
+    job_doc = {
+        "title": job_in.title,
+        "description": job_in.description,
+        "company_name": job_in.company_name or current_user.get("company_name", "Company"),
+        "location": job_in.location,
+        "job_type": job_in.job_type.value,
+        "salary_range": job_in.salary_range,
+        "requirements": job_in.requirements or [],
+        "category": job_in.category or "General",
+        "seniority": job_in.seniority.value if job_in.seniority else None,
+        "work_arrangement": job_in.work_arrangement.value if job_in.work_arrangement else None,
+        "employer_id": current_user["id"],
+        "status": JobStatus.ACTIVE.value,
+        "created_at": now,
+        "updated_at": now
+    }
+    
+    result = await db.jobs.insert_one(job_doc)
+    job_doc["id"] = str(result.inserted_id)
+    return job_doc
+=======
     return await _create_job(job_in, current_user)
 
+>>>>>>> origin/main
 
 @router.put("/{job_id}", response_model=JobResponse)
 async def update_job(
@@ -643,6 +681,28 @@ async def update_job(
     job_in: JobUpdate,
     current_user: dict = Depends(require_roles([UserRole.EMPLOYER, UserRole.ADMIN])),
 ):
+<<<<<<< HEAD
+    if not ObjectId.is_valid(job_id):
+        raise HTTPException(status_code=400, detail="Invalid Job ID format")
+        
+    existing_job = await db.jobs.find_one({"_id": ObjectId(job_id)})
+    if not existing_job:
+        raise HTTPException(status_code=404, detail="Job posting not found")
+        
+    # Ensure employer owns the job or user is admin
+    if existing_job["employer_id"] != current_user["id"] and current_user["role"] != UserRole.ADMIN.value:
+        raise HTTPException(status_code=403, detail="Not authorized to edit this job posting")
+        
+    update_data = {
+        k: (
+            v.value
+            if isinstance(v, (JobType, JobStatus, SeniorityLevel, WorkArrangement))
+            else v
+        )
+        for k, v in job_in.model_dump().items()
+        if v is not None
+    }
+=======
     existing = await _owned_job(job_id, current_user)
     update_data = _jsonable(job_in.model_dump(exclude_none=True))
     status_note = update_data.pop("status_note", None)
@@ -660,6 +720,7 @@ async def update_job(
         elif not existing.get("location_source") or "Remote" in str(existing.get("location_source")):
             update_data["location_source"] = "Employer-provided"
 
+>>>>>>> origin/main
     update_data["updated_at"] = datetime.now(timezone.utc)
     await db.jobs.update_one({"_id": existing["_id"]}, {"$set": update_data})
     return await _serialize_with_employer(await db.jobs.find_one({"_id": existing["_id"]}))

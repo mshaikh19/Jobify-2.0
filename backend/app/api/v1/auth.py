@@ -11,6 +11,7 @@ from app.schemas.user import (
     Token,
     TokenWithUser,
     UserResponse,
+    TalentCandidateResponse,
     UserProfileUpdate,
     UserRole,
     GoogleAuthRequest,
@@ -95,6 +96,11 @@ def _user_response_from_doc(user_doc: dict) -> dict:
         "education_status": user_doc.get("education_status"),
         "grade_cgpa_percentage": user_doc.get("grade_cgpa_percentage"),
         "onboarding_complete": onboarding_complete,
+        "discoverable_to_recruiters": bool(
+            user_doc.get("discoverable_to_recruiters", False)
+        ),
+        "seniority": user_doc.get("seniority"),
+        "work_arrangement": user_doc.get("work_arrangement"),
         "created_at": user_doc.get("created_at"),
     }
 
@@ -476,12 +482,28 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     return _user_response_from_doc(current_user)
 
 
-@router.get("/seekers", response_model=List[UserResponse])
+@router.get("/seekers", response_model=List[TalentCandidateResponse])
 async def list_seekers(current_user: dict = Depends(require_roles([UserRole.EMPLOYER, UserRole.ADMIN]))):
-    cursor = db.users.find({"role": UserRole.JOB_SEEKER.value}).sort("created_at", -1).limit(100)
+    cursor = db.users.find({
+        "role": UserRole.JOB_SEEKER.value,
+        "discoverable_to_recruiters": True,
+    }).sort("created_at", -1).limit(100)
     users = []
     async for user in cursor:
-        users.append(_user_response_from_doc(user))
+        users.append({
+            "id": str(user["_id"]),
+            "full_name": user.get("full_name", ""),
+            "role": user.get("role", UserRole.JOB_SEEKER.value),
+            "headline": user.get("headline"),
+            "current_job_title": user.get("current_job_title"),
+            "location": user.get("location"),
+            "experience": user.get("experience"),
+            "seniority": user.get("seniority"),
+            "work_arrangement": user.get("work_arrangement"),
+            "skills": user.get("skills") or [],
+            "bio": user.get("bio"),
+            "avatar_url": user.get("avatar_url"),
+        })
     return users
 
 
