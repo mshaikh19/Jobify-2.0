@@ -21,6 +21,8 @@ from app.api.v1.salary import router as salary_router
 from app.api.v1.ai import router as ai_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.screening import router as screening_router
+from app.api.v1.talent import router as talent_router
+from app.api.v1.pipeline import router as pipeline_router
 from app.sockets.message_socket import socket_app
 
 logger = logging.getLogger("jobify")
@@ -104,6 +106,8 @@ app.include_router(salary_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
 app.include_router(notifications_router, prefix="/api/v1")
 app.include_router(screening_router, prefix="/api/v1")
+app.include_router(talent_router, prefix="/api/v1")
+app.include_router(pipeline_router, prefix="/api/v1")
 
 # Mount Socket.IO ASGI app at /socket.io
 app.mount("/socket.io", socket_app)

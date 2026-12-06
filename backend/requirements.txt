@@ -16,3 +16,6 @@ google-genai>=0.3.0
 apscheduler>=3.10.0
 pytesseract>=0.3.10
 pdf2image>=1.16.3
+google-generativeai>=0.7.0
+google-generativeai
+fastembed>=0.7.3

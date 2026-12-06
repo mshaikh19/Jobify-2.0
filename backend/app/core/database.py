@@ -33,11 +33,15 @@ async def init_db():
         # One Google subject maps to exactly one account; sparse keeps existing
         # password-only users (no google_id field) out of the index.
         await db.users.create_index("google_id", unique=True, sparse=True)
+        await db.users.create_index([("role", 1), ("discoverable_to_recruiters", 1)])
+        await db.users.create_index([("role", 1), ("discoverable_to_recruiters", 1), ("seniority", 1), ("work_arrangement", 1)])
         
         # Jobs collection indexes
         await db.jobs.create_index([("title", "text"), ("description", "text"), ("company_name", "text"), ("location", "text")])
         await db.jobs.create_index("employer_id")
         await db.jobs.create_index("status")
+        await db.jobs.create_index([("status", 1), ("seniority", 1), ("work_arrangement", 1)])
+        
         await db.jobs.create_index([("status", 1), ("published_at", -1)])
         await db.jobs.create_index("category")
         await db.jobs.create_index("job_type")
@@ -69,6 +73,12 @@ async def init_db():
         # Saved Jobs collection indexes
         await db.saved_jobs.create_index([("user_id", 1), ("job_id", 1)], unique=True)
         await db.saved_jobs.create_index("user_id")
+
+        # Pipeline collaboration indexes
+        await db.scorecards.create_index([("application_id", 1), ("created_at", -1)])
+        await db.application_notes.create_index([("application_id", 1), ("created_at", -1)])
+        await db.pipeline_tasks.create_index([("application_id", 1), ("created_at", -1)])
+        await db.pipeline_audit_events.create_index([("application_id", 1), ("created_at", -1)])
         
         # Screening reports collection indexes
         await db.screening_reports.create_index([("application_id", 1)], unique=True)
