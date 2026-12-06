@@ -360,6 +360,6 @@ export const getCities = (country, state) => {
 };
 
 export const formatLocation = (country, state, city) => {
-  const parts = [city, state, country].filter(Boolean);
+  const parts = [city, country].filter(Boolean);
   return parts.join(', ');
 };

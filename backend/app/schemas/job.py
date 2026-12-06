@@ -39,22 +39,6 @@ class JobType(str, Enum):
     REMOTE = "Remote"
 
 
-class WorkArrangement(str, Enum):
-    ON_SITE = "On-site"
-    HYBRID = "Hybrid"
-    REMOTE = "Remote"
-
-
-class SeniorityLevel(str, Enum):
-    INTERN = "Intern"
-    ENTRY = "Entry level"
-    MID = "Mid level"
-    SENIOR = "Senior"
-    LEAD = "Lead"
-    PRINCIPAL = "Principal"
-    EXECUTIVE = "Executive"
-
-
 class JobStatus(str, Enum):
     DRAFT = "draft"
     PUBLISHED = "published"
@@ -154,14 +138,7 @@ class JobCreate(BaseModel):
     company_name: Optional[str] = Field(None, max_length=160)
     location: str = Field(..., min_length=1, max_length=200)
     job_type: JobType = JobType.FULL_TIME
-<<<<<<< HEAD
-    salary_range: Optional[str] = None
-    requirements: Optional[List[str]] = []
-    category: Optional[str] = "General"
-    seniority: Optional[SeniorityLevel] = None
-    work_arrangement: Optional[WorkArrangement] = None
-=======
-    work_arrangement: WorkArrangement = WorkArrangement.ON_SITE
+    work_arrangement: WorkArrangement = WorkArrangement.ONSITE
     seniority: SeniorityLevel = SeniorityLevel.MID
     min_experience_years: Optional[int] = Field(None, ge=0, le=60)
     max_experience_years: Optional[int] = Field(None, ge=0, le=60)
@@ -179,6 +156,18 @@ class JobCreate(BaseModel):
     hiring_team: List[HiringTeamMember] = Field(default_factory=list)
     application_deadline: Optional[datetime] = None
     status: JobStatus = JobStatus.DRAFT
+    # AI Screening Configuration
+    ai_screening_enabled: bool = False
+    ai_required_skills: bool = True
+    ai_experience_relevance: bool = True
+    ai_education_relevance: bool = True
+    ai_project_relevance: bool = True
+    ai_missing_qualifications: bool = True
+    ai_evidence_summaries: bool = True
+    # Match Score Configuration
+    match_required_weight: int = 50
+    match_preferred_weight: int = 30
+    match_supporting_weight: int = 20
 
     @field_validator("salary_currency")
     @classmethod
@@ -201,7 +190,6 @@ class JobCreate(BaseModel):
         ):
             raise ValueError("min_experience_years cannot be greater than max_experience_years.")
         return self
->>>>>>> origin/main
 
 
 class JobUpdate(BaseModel):
@@ -229,11 +217,19 @@ class JobUpdate(BaseModel):
     application_deadline: Optional[datetime] = None
     clear_application_deadline: bool = False
     status: Optional[JobStatus] = None
-<<<<<<< HEAD
-    seniority: Optional[SeniorityLevel] = None
-    work_arrangement: Optional[WorkArrangement] = None
-=======
     status_note: Optional[str] = Field(None, max_length=300)
+    # AI Screening Configuration
+    ai_screening_enabled: Optional[bool] = None
+    ai_required_skills: Optional[bool] = None
+    ai_experience_relevance: Optional[bool] = None
+    ai_education_relevance: Optional[bool] = None
+    ai_project_relevance: Optional[bool] = None
+    ai_missing_qualifications: Optional[bool] = None
+    ai_evidence_summaries: Optional[bool] = None
+    # Match Score Configuration
+    match_required_weight: Optional[int] = Field(None, ge=0, le=100)
+    match_preferred_weight: Optional[int] = Field(None, ge=0, le=100)
+    match_supporting_weight: Optional[int] = Field(None, ge=0, le=100)
 
     @field_validator("salary_currency")
     @classmethod
@@ -261,7 +257,6 @@ class JobUpdate(BaseModel):
 class JobStatusChange(BaseModel):
     status: JobStatus
     note: Optional[str] = Field(None, max_length=300)
->>>>>>> origin/main
 
 
 class JobResponse(BaseModel):
@@ -273,19 +268,11 @@ class JobResponse(BaseModel):
     company_name: str = "Company"
     location: str = ""
     job_type: JobType = JobType.FULL_TIME
-    work_arrangement: WorkArrangement = WorkArrangement.ON_SITE
+    work_arrangement: WorkArrangement = WorkArrangement.ONSITE
     seniority: SeniorityLevel = SeniorityLevel.MID
     min_experience_years: Optional[int] = None
     max_experience_years: Optional[int] = None
     salary_range: Optional[str] = None
-<<<<<<< HEAD
-    requirements: List[str] = []
-    category: Optional[str] = "General"
-    seniority: Optional[SeniorityLevel] = None
-    work_arrangement: Optional[WorkArrangement] = None
-    employer_id: str
-    status: JobStatus
-=======
     salary_min: Optional[float] = None
     salary_max: Optional[float] = None
     salary_currency: str = "INR"
@@ -309,31 +296,22 @@ class JobResponse(BaseModel):
     location_source: str = "Employer-provided"
     published_at: Optional[datetime] = None
     closed_at: Optional[datetime] = None
->>>>>>> origin/main
     created_at: datetime
     updated_at: datetime
+    # AI Screening Configuration
+    ai_screening_enabled: bool = False
+    ai_required_skills: bool = True
+    ai_experience_relevance: bool = True
+    ai_education_relevance: bool = True
+    ai_project_relevance: bool = True
+    ai_missing_qualifications: bool = True
+    ai_evidence_summaries: bool = True
+    # Match Score Configuration
+    match_required_weight: int = 50
+    match_preferred_weight: int = 30
+    match_supporting_weight: int = 20
 
 
-<<<<<<< HEAD
-class MatchEvidence(BaseModel):
-    source: str
-    label: str
-    detail: str
-
-
-class JobMatchResponse(JobResponse):
-    """An active job returned with candidate-specific matching signals."""
-    score: float
-    semantic_similarity: float
-    matched_skills: List[str] = Field(default_factory=list)
-    matched_requirements: List[str] = Field(default_factory=list)
-    match_reasons: List[str] = Field(default_factory=list)
-    evidence: List[MatchEvidence] = Field(default_factory=list)
-    transferable_skills: List[str] = Field(default_factory=list)
-    uncertainty_note: Optional[str] = None
-    matching_mode: str = "semantic"
-    model_version: Optional[str] = None
-=======
 class JobSearchPagination(BaseModel):
     page: int
     page_size: int
@@ -358,7 +336,7 @@ class RequisitionTemplate(BaseModel):
     default_title: str
     category: str = "General"
     job_type: JobType = JobType.FULL_TIME
-    work_arrangement: WorkArrangement = WorkArrangement.ON_SITE
+    work_arrangement: WorkArrangement = WorkArrangement.ONSITE
     seniority: SeniorityLevel = SeniorityLevel.MID
     min_experience_years: Optional[int] = None
     max_experience_years: Optional[int] = None
@@ -391,4 +369,31 @@ class JobTemplateCreate(BaseModel):
 
 class JobDuplicateRequest(BaseModel):
     title: Optional[str] = Field(None, min_length=3, max_length=160)
->>>>>>> origin/main
+
+
+class JobMatchResponse(BaseModel):
+    id: str
+    title: str
+    description: str
+    company_name: str
+    location: str
+    job_type: str
+    salary_range: Optional[str] = None
+    requirements: List[str]
+    category: str
+    seniority: Optional[str] = None
+    work_arrangement: Optional[str] = None
+    employer_id: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    score: float
+    semantic_similarity: float
+    matched_skills: List[str]
+    matched_requirements: List[str]
+    match_reasons: List[str]
+    evidence: Optional[str] = None
+    transferable_skills: List[str]
+    uncertainty_note: Optional[str] = None
+    matching_mode: str
+    model_version: str

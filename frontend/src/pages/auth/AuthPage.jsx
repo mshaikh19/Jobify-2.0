@@ -238,7 +238,7 @@ export default function AuthPage({ onLoginSuccess }) {
   };
 
   return (
-    <div className="w-full h-auto lg:h-screen overflow-y-auto lg:overflow-hidden flex items-center justify-center bg-background py-6 lg:py-0">
+    <div className="w-full min-h-screen lg:h-screen overflow-y-auto lg:overflow-hidden flex items-center justify-center bg-background py-6 lg:py-0 px-4 sm:px-6 lg:px-8">
       <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden shadow-[0_24px_50px_-12px_rgba(20,48,34,0.14)] bg-surface-container-lowest border border-surface-container-high/60">
         {/* LEFT BRANDING / TRUST PANEL (5 Cols) matching Stitch — hidden on smaller devices */}
         <div className="hidden lg:flex lg:col-span-5 bg-primary-container text-on-primary p-8 md:p-12 relative flex flex-col justify-between overflow-hidden">
@@ -335,7 +335,7 @@ export default function AuthPage({ onLoginSuccess }) {
         </div>
 
         {/* RIGHT INTERACTIVE AUTH CARD (7 Cols) matching Stitch */}
-        <div className="lg:col-span-7 bg-surface-container-lowest p-8 md:p-12 flex flex-col justify-center">
+        <div className="lg:col-span-7 bg-surface-container-lowest p-8 md:p-12 flex flex-col justify-center min-h-[480px] lg:min-h-0">
           <div className="w-full max-w-md mx-auto flex flex-col">
             {/* Mode Tabs (Sign In vs Create Account) */}
             <div className="flex items-center justify-between p-1.5 rounded-full bg-surface-container mb-6">

@@ -17,7 +17,6 @@ and to swap in for an AI/ML model later.
 from __future__ import annotations
 
 import re
-<<<<<<< HEAD
 import threading
 import time
 from dataclasses import dataclass, field
@@ -145,10 +144,6 @@ class FastEmbedEncoder:
                     )
             embeddings = self._model.embed(list(texts))
             return [[float(value) for value in vector] for vector in embeddings]
-=======
-from dataclasses import dataclass, field
-from typing import Iterable, List, Optional, Sequence
->>>>>>> origin/main
 
 
 def _normalize(text: str) -> str:
@@ -217,19 +212,9 @@ class JobProfile:
     requirements: Sequence[str]
     location: str
     employer_id: str
-<<<<<<< HEAD
     search_query: Optional[str] = None
     seniority: Optional[str] = None
     work_arrangement: Optional[str] = None
-=======
-    # Structured requisition signals collected by the recruiter form.
-    must_have_skills: Sequence[str] = field(default_factory=tuple)
-    nice_to_have_skills: Sequence[str] = field(default_factory=tuple)
-    seniority: str = ""
-    min_experience_years: Optional[int] = None
-    max_experience_years: Optional[int] = None
-    work_arrangement: str = ""
->>>>>>> origin/main
 
 
 @dataclass
@@ -241,7 +226,6 @@ class CandidateProfile:
     bio: Optional[str]
     location: str
     role: str
-<<<<<<< HEAD
     profile_text: Optional[str] = None
     seniority: Optional[str] = None
     work_arrangement: Optional[str] = None
@@ -262,11 +246,6 @@ class JobMatchResult:
     uncertainty_note: Optional[str] = None
     matching_mode: str = "semantic"
     model_version: Optional[str] = None
-=======
-    years_experience: Optional[int] = None
-    headline: str = ""
-    current_job_title: str = ""
->>>>>>> origin/main
 
 
 @dataclass

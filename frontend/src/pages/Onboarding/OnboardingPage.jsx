@@ -1711,7 +1711,7 @@ export default function OnboardingPage({ onComplete, user }) {
                   onChange={(v) => setForm({ ...form, experience_level: v })}
                   placeholder="Select experience"
                   error={!!errors.experience_level}
-                  dropUp
+                  dropUp={true}
                   bordered
                   options={[
                     "No experience",

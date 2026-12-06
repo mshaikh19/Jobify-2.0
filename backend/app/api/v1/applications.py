@@ -33,9 +33,13 @@ from app.services.application_workflow import (
     utcnow,
     validate_transition,
 )
+from app.services.ai_screening import get_screening_service
 from app.services.notifications import notify
 from app.services.audit_service import audit_service, log_stage_change
 from app.schemas.audit import AuditActions
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/applications", tags=["Applications Pipeline"])
 
@@ -269,6 +273,27 @@ async def apply_for_job(
     result = await db.applications.insert_one(app_doc)
     app_doc["_id"] = result.inserted_id
     app_doc["id"] = str(result.inserted_id)
+
+    # Run AI screening if enabled for this job
+    try:
+        screening_service = get_screening_service()
+        screening_result = await screening_service.screen_candidate(job, app_doc)
+        
+        # Store screening result in application document
+        screening_data = screening_result.model_dump()
+        await db.applications.update_one(
+            {"_id": result.inserted_id},
+            {"$set": {"ai_screening": screening_data, "updated_at": utcnow()}}
+        )
+        
+        # Add screening result to app_doc for response
+        app_doc["ai_screening"] = screening_data
+        
+        logger.info(f"AI screening completed for application {app_doc['id']}: "
+                   f"score={screening_result.match_score}, recommendation={screening_result.recommendation}")
+    except Exception as e:
+        logger.warning(f"AI screening failed for application {app_doc['id']}: {e}")
+        # Don't fail the application if screening fails
 
     # Log audit event for application creation
     await audit_service.log_simple(
