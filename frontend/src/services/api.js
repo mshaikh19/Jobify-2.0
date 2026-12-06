@@ -164,6 +164,16 @@ export const pipelineAPI = {
   updateTask: (taskId, status) => api.patch(`/api/v1/pipeline/tasks/${taskId}`, { status }),
 };
 
+export const verificationAPI = {
+  addPortfolioLink: (data) => api.post('/api/v1/verification/portfolio', data),
+  deletePortfolioLink: (linkId) => api.delete(`/api/v1/verification/portfolio/${linkId}`),
+  listChallenges: () => api.get('/api/v1/verification/challenges'),
+  submitChallenge: (data) => api.post('/api/v1/verification/challenges/submit', data),
+  deleteSubmission: (submissionId) => api.delete(`/api/v1/verification/submissions/${submissionId}`),
+  overrideSubmission: (submissionId, data) => api.post(`/api/v1/verification/submissions/${submissionId}/override`, data),
+  getCandidateEvidence: (candidateId) => api.get(`/api/v1/verification/candidates/${candidateId}/evidence`),
+};
+
 export const salaryAPI = {
   tracks: () => api.get('/api/v1/salary/tracks'),
   track: (id) => api.get(`/api/v1/salary/tracks/${id}`),
