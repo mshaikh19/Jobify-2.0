@@ -1917,10 +1917,9 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
           )}
         </div>
       </div>
-    </section>
+    </div>
   );
 }
-export default PostJobModal;
 
 // Step 1: Basic Job Information
 function Step1({ formData, setField, errors, fieldError, inputClass }) {
@@ -3018,4 +3017,3 @@ function Step7Screening({ formData, setField, setArrayItem, removeArrayItem, err
       </div>
     </section>  );
 }
-export default PostJobModal;
