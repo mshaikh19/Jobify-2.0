@@ -1,6 +1,9 @@
+from collections import defaultdict
 from datetime import datetime, timezone
+import time
 from typing import List, Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Query
+from pydantic import BaseModel, Field
 from bson import ObjectId
 from app.core.database import db
 from app.core.security import decode_access_token
@@ -13,6 +16,28 @@ from app.schemas.message import (
 )
 
 router = APIRouter(prefix="/messages", tags=["Messages"])
+
+_RATE_LIMIT_WINDOW_SEC = 60
+_RATE_LIMIT_MAX_MESSAGES = 30
+_message_timestamps: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_rate_limit(user_id: str) -> None:
+    now = time.monotonic()
+    recent = [ts for ts in _message_timestamps[user_id] if now - ts < _RATE_LIMIT_WINDOW_SEC]
+    if len(recent) >= _RATE_LIMIT_MAX_MESSAGES:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded. Please wait before sending more messages.",
+        )
+    recent.append(now)
+    _message_timestamps[user_id] = recent
+
+
+class AbuseReportCreate(BaseModel):
+    conversation_id: str = Field(..., min_length=1)
+    message_id: Optional[str] = None
+    reason: str = Field(..., min_length=3, max_length=500)
 
 
 async def get_current_user_ws(token: str = Depends(oauth2_scheme)) -> dict:
@@ -40,6 +65,39 @@ def _fix_id(doc):
     return doc
 
 
+@router.get("/unread-count")
+async def get_unread_message_count(current_user: dict = Depends(get_current_user_ws)):
+    """Return total unread messages across all conversations for the authenticated user."""
+    count = 0
+    cursor = db.conversations.find({"participant_ids": current_user["id"]}, {"unread_count": 1})
+    async for conv in cursor:
+        count += int(conv.get("unread_count", 0))
+    return {"unread_count": count}
+
+
+@router.post("/report", status_code=status.HTTP_201_CREATED)
+async def report_abuse(
+    report_in: AbuseReportCreate,
+    current_user: dict = Depends(get_current_user_ws),
+):
+    """Allow a participant to report abusive messages or conversations."""
+    if not ObjectId.is_valid(report_in.conversation_id):
+        raise HTTPException(status_code=400, detail="Invalid conversation ID")
+    conv = await db.conversations.find_one({"_id": ObjectId(report_in.conversation_id)})
+    if not conv or current_user["id"] not in conv.get("participant_ids", []):
+        raise HTTPException(status_code=403, detail="Not authorized to report this conversation")
+    doc = {
+        "reporter_id": current_user["id"],
+        "conversation_id": report_in.conversation_id,
+        "message_id": report_in.message_id,
+        "reason": report_in.reason,
+        "status": "open",
+        "created_at": datetime.now(timezone.utc),
+    }
+    res = await db.abuse_reports.insert_one(doc)
+    return {"id": str(res.inserted_id), "status": "open"}
+
+
 @router.get("/conversations", response_model=List[ConversationResponse])
 async def get_conversations(
     current_user: dict = Depends(get_current_user_ws),
@@ -58,9 +116,11 @@ async def create_conversation(
     conv_in: ConversationCreate,
     current_user: dict = Depends(get_current_user_ws),
 ):
+    if current_user["id"] not in conv_in.participant_ids:
+        raise HTTPException(status_code=403, detail="You must be a participant in the conversation.")
+
     existing = await db.conversations.find_one({
-        "participant_ids": {"$all": conv_in.participant_ids},
-        "participant_ids": {"$size": len(conv_in.participant_ids)},
+        "participant_ids": {"$all": conv_in.participant_ids, "$size": len(conv_in.participant_ids)},
     })
     if existing:
         return _fix_id(existing)
