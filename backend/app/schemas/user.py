@@ -66,6 +66,20 @@ class TokenWithUser(BaseModel):
     user: "UserResponse"
 
 
+class GoogleAuthRequest(BaseModel):
+    """Google Identity Services ID token ("credential") posted by the browser."""
+    credential: str = Field(..., min_length=20)
+    # Only honoured when the Google sign-in creates a brand-new account.
+    role: Optional[UserRole] = None
+
+
+class GoogleAuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: "UserResponse"
+    is_new_user: bool = False
+
+
 class UserResponse(BaseModel):
     id: str
     email: EmailStr

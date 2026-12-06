@@ -280,13 +280,16 @@ async def _create_job(job_in: JobCreate, current_user: dict) -> dict:
 
 @router.get("/templates", response_model=List[RequisitionTemplate])
 async def list_requisition_templates(
-    current_user: dict = Depends(require_roles([UserRole.EMPLOYER, UserRole.ADMIN]))
+    current_user: Optional[dict] = Depends(get_current_user)
 ):
+    # System templates are always available
     templates = get_system_templates()
-    cursor = db.requisition_templates.find({"employer_id": current_user["id"]}).sort("created_at", -1)
-    async for doc in cursor:
-        doc.pop("_id", None)
-        templates.append(RequisitionTemplate(**doc))
+    # Custom templates require auth
+    if current_user and current_user.get("role") in [UserRole.EMPLOYER, UserRole.ADMIN]:
+        cursor = db.requisition_templates.find({"employer_id": current_user["id"]}).sort("created_at", -1)
+        async for doc in cursor:
+            doc.pop("_id", None)
+            templates.append(RequisitionTemplate(**doc))
     return templates
 
 
@@ -534,7 +537,7 @@ async def list_jobs(
             "has_previous": page > 1 and total_pages > 0,
         },
         sort=sort,
-        query=q.strip() or None,
+        query=(q.strip() if q else None) or None,
         filters={
             "location": location,
             "job_type": [item.value for item in job_type] if job_type else [],

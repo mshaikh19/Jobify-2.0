@@ -63,6 +63,8 @@ async def connect(sid, environ, auth):
         return False  # Reject connection
 
     connected_users[user["id"]] = sid
+    # Join user's personal notification room
+    await sio.enter_room(sid, f"user_{user['id']}")
     logger.info(f"Socket connected: user_id={user['id']} ({user.get('full_name', 'Unknown')}) sid={sid}")
     return True
 

@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
+from urllib.parse import quote
+
 from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi.responses import RedirectResponse
 from app.api.deps import get_current_user, require_roles
 from app.schemas.user import (
     UserRegister,
@@ -10,10 +13,15 @@ from app.schemas.user import (
     UserResponse,
     UserProfileUpdate,
     UserRole,
+    GoogleAuthRequest,
+    GoogleAuthResponse,
 )
 from fastapi.security import OAuth2PasswordRequestForm
 from bson import ObjectId
+from starlette.concurrency import run_in_threadpool
+from app.core.config import settings
 from app.core.database import db
+from app.core.google_oauth import GoogleAuthError, verify_google_id_token, exchange_code_for_tokens
 from app.core.security import get_password_hash, verify_password, create_access_token
 
 router = APIRouter(prefix="/auth", tags=["Authentication & User"])
@@ -168,7 +176,12 @@ async def register(user_in: UserRegister):
 async def login(form_data: OAuth2PasswordRequestForm = Depends()):
     try:
         user = await db.users.find_one({"email": form_data.username.lower()})
-        if not user or not verify_password(form_data.password, user["password_hash"]):
+        # Google-only accounts have no password hash; never 500 on a missing key.
+        if (
+            not user
+            or not user.get("password_hash")
+            or not verify_password(form_data.password, user["password_hash"])
+        ):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Incorrect email or password.",
@@ -196,7 +209,12 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
 async def json_login(user_in: UserLogin):
     try:
         user = await db.users.find_one({"email": user_in.email.lower()})
-        if not user or not verify_password(user_in.password, user["password_hash"]):
+        # Google-only accounts have no password hash; never 500 on a missing key.
+        if (
+            not user
+            or not user.get("password_hash")
+            or not verify_password(user_in.password, user["password_hash"])
+        ):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Incorrect email or password.",
@@ -210,6 +228,230 @@ async def json_login(user_in: UserLogin):
             "token_type": "bearer",
             "user": user_response,
         }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Database unavailable: {str(e)}"
+        )
+
+
+@router.post("/google", response_model=GoogleAuthResponse)
+async def google_login(payload: GoogleAuthRequest):
+    """Sign in with a Google ID token, creating the account on first use.
+
+    The browser never sends Google's access token here: the ID token is a signed
+    statement of identity that this server verifies against Google's JWKS. A
+    verified Google email is treated as proof of ownership because Google has
+    already checked it, so an existing password account with the same address is
+    linked instead of duplicated.
+    """
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google sign-in is not configured on this server.",
+        )
+
+    try:
+        # JWKS lookup and RSA verification are blocking calls; keep the event loop free.
+        claims = await run_in_threadpool(verify_google_id_token, payload.credential)
+    except GoogleAuthError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        google_id = claims["sub"]
+        email = str(claims["email"]).strip().lower()
+        now = datetime.now(timezone.utc)
+
+        # Match on the stable Google subject first so an email change does not
+        # create a second account; fall back to email to link password accounts.
+        user = await db.users.find_one({"google_id": google_id})
+        if not user:
+            user = await db.users.find_one({"email": email})
+
+        is_new_user = user is None
+
+        if is_new_user:
+            role = payload.role or UserRole.JOB_SEEKER
+            user_doc = {
+                "email": email,
+                "full_name": str(claims.get("name") or email.split("@")[0]).strip(),
+                "role": role.value,
+                "google_id": google_id,
+                "auth_providers": ["google"],
+                "email_verified": True,
+                "avatar_url": claims.get("picture"),
+                "skills": [],
+                "created_at": now,
+                "updated_at": now,
+                "last_login_at": now,
+            }
+            result = await db.users.insert_one(user_doc)
+            user_doc["_id"] = result.inserted_id
+            user = user_doc
+        else:
+            providers = set(user.get("auth_providers") or [])
+            if user.get("password_hash"):
+                providers.add("password")
+            providers.add("google")
+
+            updates = {
+                "google_id": google_id,
+                "auth_providers": sorted(providers),
+                "email_verified": True,
+                "updated_at": now,
+                "last_login_at": now,
+            }
+            # Fill gaps only: a value the person already chose wins.
+            if not user.get("avatar_url") and claims.get("picture"):
+                updates["avatar_url"] = claims["picture"]
+            if not user.get("full_name") and claims.get("name"):
+                updates["full_name"] = claims["name"]
+
+            await db.users.update_one({"_id": user["_id"]}, {"$set": updates})
+            user = {**user, **updates}
+
+        access_token = create_access_token(subject=str(user["_id"]))
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "user": _user_response_from_doc(user),
+            "is_new_user": is_new_user,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Database unavailable: {str(e)}"
+        )
+
+
+@router.get("/google/callback")
+async def google_callback(
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
+):
+    """Handle Google OAuth 2.0 redirect callback.
+
+    Exchanges authorization code for tokens, verifies the ID token,
+    creates/links the user account, and redirects to the frontend with the JWT.
+    This is the fallback path when Google One Tap cannot render; the primary
+    flow posts the ID token to `POST /auth/google`.
+    """
+    frontend_url = (
+        settings.FRONTEND_URL if hasattr(settings, "FRONTEND_URL") and settings.FRONTEND_URL
+        else "http://localhost:5173"
+    )
+    if error or not code:
+        reason = error or "missing_code"
+        return RedirectResponse(
+            url=f"{frontend_url}?auth_callback=true&error={quote(str(reason))}"
+        )
+
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google sign-in is not configured on this server.",
+        )
+
+    # Must match the redirect_uri sent in the authorization request exactly.
+    redirect_uri = (
+        settings.GOOGLE_REDIRECT_URI
+        if getattr(settings, "GOOGLE_REDIRECT_URI", "")
+        else f"{settings.API_BASE_URL}/api/v1/auth/google/callback"
+    )
+
+    try:
+        token_data = await exchange_code_for_tokens(code, redirect_uri)
+    except GoogleAuthError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        )
+
+    id_token = token_data.get("id_token")
+    if not id_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Google did not return an ID token.",
+        )
+
+    try:
+        claims = await run_in_threadpool(verify_google_id_token, id_token)
+    except GoogleAuthError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        google_id = claims["sub"]
+        email = str(claims["email"]).strip().lower()
+        now = datetime.now(timezone.utc)
+
+        user = await db.users.find_one({"google_id": google_id})
+        if not user:
+            user = await db.users.find_one({"email": email})
+
+        is_new_user = user is None
+
+        if is_new_user:
+            # role from state param or default to job_seeker
+            role = UserRole.JOB_SEEKER
+            if state and state in ("job_seeker", "employer"):
+                role = UserRole(state)
+
+            user_doc = {
+                "email": email,
+                "full_name": str(claims.get("name") or email.split("@")[0]).strip(),
+                "role": role.value,
+                "google_id": google_id,
+                "auth_providers": ["google"],
+                "email_verified": True,
+                "avatar_url": claims.get("picture"),
+                "skills": [],
+                "created_at": now,
+                "updated_at": now,
+                "last_login_at": now,
+            }
+            result = await db.users.insert_one(user_doc)
+            user_doc["_id"] = result.inserted_id
+            user = user_doc
+        else:
+            providers = set(user.get("auth_providers") or [])
+            if user.get("password_hash"):
+                providers.add("password")
+            providers.add("google")
+
+            updates = {
+                "google_id": google_id,
+                "auth_providers": sorted(providers),
+                "email_verified": True,
+                "updated_at": now,
+                "last_login_at": now,
+            }
+            if not user.get("avatar_url") and claims.get("picture"):
+                updates["avatar_url"] = claims["picture"]
+            if not user.get("full_name") and claims.get("name"):
+                updates["full_name"] = claims["name"]
+
+            await db.users.update_one({"_id": user["_id"]}, {"$set": updates})
+            user = {**user, **updates}
+
+        access_token = create_access_token(subject=str(user["_id"]))
+
+        # Redirect to frontend root with callback indicator + token in hash fragment
+        redirect_url = f"{frontend_url}?auth_callback=true#token={access_token}&new_user={str(is_new_user).lower()}"
+        return RedirectResponse(url=redirect_url)
+
     except HTTPException:
         raise
     except Exception as e:
