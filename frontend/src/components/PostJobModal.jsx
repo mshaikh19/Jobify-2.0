@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import CustomSelect from './CustomSelect';
 import api, { jobsAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -20,6 +20,209 @@ const INTERVIEW_TYPE_OPTIONS = [
   { value: 'take_home', label: 'Take-home' },
   { value: 'offer', label: 'Offer' },
 ];
+
+const WORK_MODE_OPTIONS = [
+  { value: 'onsite', label: 'On-site', desc: 'Office-based', icon: 'business' },
+  { value: 'remote', label: 'Remote', desc: 'Work from anywhere', icon: 'home' },
+  { value: 'hybrid', label: 'Hybrid', desc: 'Office + remote', icon: 'schedule' },
+];
+
+const WORK_SCHEDULE_OPTIONS = [
+  { value: 'regular', label: 'Regular / Fixed' },
+  { value: 'flexible', label: 'Flexible' },
+  { value: 'shift', label: 'Shift-Based' },
+  { value: 'rotational', label: 'Rotational' },
+  { value: 'weekend', label: 'Weekend-Based' },
+];
+
+const WORK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const TIMEZONE_OPTIONS = [
+  { value: '', label: 'Select timezone' },
+  { value: 'UTC', label: 'UTC (GMT)' },
+  { value: 'EST', label: 'Eastern Time (EST/EDT)' },
+  { value: 'CST', label: 'Central Time (CST/CDT)' },
+  { value: 'MST', label: 'Mountain Time (MST/MDT)' },
+  { value: 'PST', label: 'Pacific Time (PST/PDT)' },
+  { value: 'GMT', label: 'GMT (London)' },
+  { value: 'CET', label: 'Central European Time (CET/CEST)' },
+  { value: 'IST', label: 'India Standard Time (IST)' },
+  { value: 'JST', label: 'Japan Standard Time (JST)' },
+  { value: 'AEST', label: 'Australian Eastern Time (AEST/AEDT)' },
+];
+
+const TRAVEL_REQUIREMENTS_OPTIONS = [
+  { value: 'none', label: 'No travel required' },
+  { value: 'occasional', label: 'Occasional travel' },
+  { value: 'frequent', label: 'Frequent travel' },
+  { value: 'relocation', label: 'Relocation required' },
+];
+
+const INTERVIEW_PIPELINE_TRENDS = {
+  'Software Development': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Technical Screen', type: 'technical', duration_minutes: 60 },
+    { name: 'System Design', type: 'technical', duration_minutes: 90 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+    { name: 'Offer Conversation', type: 'offer', duration_minutes: 30 },
+  ],
+  'Frontend Developer': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Frontend Technical', type: 'technical', duration_minutes: 60 },
+    { name: 'UI Implementation Exercise', type: 'take_home', duration_minutes: 120 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+    { name: 'Offer Conversation', type: 'offer', duration_minutes: 30 },
+  ],
+  'Backend Developer': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Backend Technical', type: 'technical', duration_minutes: 60 },
+    { name: 'System Design', type: 'technical', duration_minutes: 90 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+    { name: 'Offer Conversation', type: 'offer', duration_minutes: 30 },
+  ],
+  'Full-Stack Developer': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Full Stack Technical', type: 'technical', duration_minutes: 90 },
+    { name: 'Architecture Discussion', type: 'technical', duration_minutes: 60 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+    { name: 'Offer Conversation', type: 'offer', duration_minutes: 30 },
+  ],
+  'Data Science & Analytics': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'ML Technical', type: 'technical', duration_minutes: 60 },
+    { name: 'Case Study Presentation', type: 'panel', duration_minutes: 60 },
+    { name: 'Stakeholder Panel', type: 'panel', duration_minutes: 60 },
+    { name: 'Offer Conversation', type: 'offer', duration_minutes: 30 },
+  ],
+  'Data Analyst': [
+    { name: 'HR Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'SQL Assessment', type: 'technical', duration_minutes: 60 },
+    { name: 'Case Presentation', type: 'panel', duration_minutes: 60 },
+  ],
+  'Data Scientist': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'ML Technical', type: 'technical', duration_minutes: 60 },
+    { name: 'Case Study Presentation', type: 'panel', duration_minutes: 60 },
+    { name: 'Stakeholder Panel', type: 'panel', duration_minutes: 60 },
+    { name: 'Offer Conversation', type: 'offer', duration_minutes: 30 },
+  ],
+  'Data Engineer': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Data Engineering Technical', type: 'technical', duration_minutes: 60 },
+    { name: 'Pipeline Design Exercise', type: 'technical', duration_minutes: 90 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+  ],
+  'ML Engineer': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'ML Systems Technical', type: 'technical', duration_minutes: 60 },
+    { name: 'MLOps Design', type: 'technical', duration_minutes: 90 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+  ],
+  'Product Management': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Product Sense', type: 'behavioral', duration_minutes: 60 },
+    { name: 'Stakeholder Panel', type: 'panel', duration_minutes: 90 },
+  ],
+  'Design & Creative': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Portfolio Review', type: 'technical', duration_minutes: 60 },
+    { name: 'Design Exercise', type: 'take_home', duration_minutes: 120 },
+    { name: 'Cross-functional Panel', type: 'panel', duration_minutes: 60 },
+  ],
+  'Engineering': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Technical Assessment', type: 'technical', duration_minutes: 60 },
+    { name: 'Architecture Discussion', type: 'technical', duration_minutes: 60 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+  ],
+  'Business & Management': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Behavioral Interview', type: 'behavioral', duration_minutes: 60 },
+    { name: 'Stakeholder Panel', type: 'panel', duration_minutes: 60 },
+  ],
+  'Sales': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Demo Presentation', type: 'technical', duration_minutes: 60 },
+    { name: 'Technical Q&A', type: 'technical', duration_minutes: 60 },
+    { name: 'Sales Leadership Panel', type: 'panel', duration_minutes: 60 },
+  ],
+  'Engineering Management': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Leadership Behavioral', type: 'behavioral', duration_minutes: 60 },
+    { name: 'Technical Leadership', type: 'technical', duration_minutes: 60 },
+    { name: 'Executive Panel', type: 'panel', duration_minutes: 90 },
+  ],
+  'Internship': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Coding Interview', type: 'technical', duration_minutes: 60 },
+    { name: 'Behavioral + Team Fit', type: 'behavioral', duration_minutes: 30 },
+  ],
+  'Other': [
+    { name: 'Recruiter Screen', type: 'screen', duration_minutes: 30 },
+    { name: 'Technical Interview', type: 'technical', duration_minutes: 60 },
+    { name: 'Team Panel', type: 'panel', duration_minutes: 60 },
+  ],
+};
+
+const HIRING_REASON_OPTIONS = [
+  { value: 'new_position', label: 'New Position' },
+  { value: 'replacement', label: 'Replacement' },
+  { value: 'business_expansion', label: 'Business Expansion' },
+  { value: 'project_requirement', label: 'Project Requirement' },
+  { value: 'seasonal_hiring', label: 'Seasonal Hiring' },
+  { value: 'other', label: 'Other' },
+];
+
+const SKILLS_BY_JOB_CATEGORY = {
+  'Software Development': {
+    required: ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Git', 'REST APIs', 'SQL', 'Testing', 'Problem Solving'],
+    preferred: ['Next.js', 'GraphQL', 'Docker', 'Kubernetes', 'AWS', 'CI/CD', 'System Design', 'Webpack', 'Vite', 'Jest', 'Cypress', 'Redux', 'Zustand', 'Tailwind CSS'],
+  },
+  'Data Science & Analytics': {
+    required: ['Python', 'SQL', 'Pandas', 'Statistics', 'Machine Learning', 'Data Visualization', 'Jupyter', 'Scikit-learn'],
+    preferred: ['TensorFlow', 'PyTorch', 'MLflow', 'Airflow', 'Spark', 'Kubeflow', 'Feature Stores', 'MLOps', 'Deep Learning', 'BigQuery', 'Snowflake', 'dbt', 'Tableau', 'Power BI'],
+  },
+  'IT & Networking': {
+    required: ['Linux', 'Networking', 'AWS', 'Docker', 'Kubernetes', 'Terraform', 'CI/CD', 'Python', 'Monitoring', 'Security'],
+    preferred: ['GCP', 'Azure', 'Helm', 'ArgoCD', 'Prometheus', 'Grafana', 'Istio', 'Ansible', 'Go', 'Service Mesh', 'Serverless'],
+  },
+  'Design & Creative': {
+    required: ['Figma', 'User Research', 'Prototyping', 'Design Systems', 'Wireframing', 'Usability Testing', 'Interaction Design', 'Design Thinking'],
+    preferred: ['HTML/CSS', 'React', 'Framer', 'Principle', 'After Effects', 'Accessibility', 'Design Ops', 'Storytelling', 'Motion Design', 'Illustration', 'Brand Design'],
+  },
+  'Business & Management': {
+    required: ['Product Strategy', 'Roadmapping', 'Stakeholder Management', 'Analytics', 'Agile', 'Prioritization', 'Metrics', 'User Research'],
+    preferred: ['A/B Testing', 'SQL', 'Figma', 'Jira', 'Competitive Analysis', 'Pricing Strategy', 'Go-to-Market', 'OKRs', 'Budgeting', 'Organizational Design'],
+  },
+  'Marketing': {
+    required: ['Digital Marketing', 'Content Strategy', 'SEO', 'Analytics', 'Social Media', 'Email Marketing', 'Campaign Management', 'Brand Management'],
+    preferred: ['SQL', 'Python', 'A/B Testing', 'Marketing Automation', 'HubSpot', 'Google Ads', 'Meta Ads', 'Attribution Modeling', 'CRO', 'Copywriting'],
+  },
+  'Finance': {
+    required: ['Financial Modeling', 'Excel', 'Accounting', 'Forecasting', 'Budgeting', 'Financial Analysis', 'Risk Management', 'Compliance'],
+    preferred: ['Python', 'SQL', 'Tableau', 'Power BI', 'Bloomberg', 'FactSet', 'VBA', 'Power Query', 'Financial Engineering', 'Quantitative Finance'],
+  },
+  'Human Resources': {
+    required: ['Recruiting', 'Employee Relations', 'HRIS', 'Performance Management', 'Compliance', 'Benefits Administration', 'Onboarding', 'Policy Development'],
+    preferred: ['Workday', 'BambooHR', 'Greenhouse', 'Lever', 'DEI', 'Org Design', 'Compensation Planning', 'Labor Law', 'Change Management', 'People Analytics'],
+  },
+  'Sales': {
+    required: ['Sales Process', 'CRM', 'Pipeline Management', 'Negotiation', 'Prospecting', 'Discovery', 'Closing', 'Forecasting'],
+    preferred: ['Salesforce', 'HubSpot', 'Outreach', 'Gong', 'Sales Methodologies', 'MEDDIC', 'Challenger Sale', 'Account Planning', 'Territory Management'],
+  },
+  'Customer Service': {
+    required: ['Customer Support', 'Ticketing Systems', 'Communication', 'Problem Solving', 'Empathy', 'De-escalation', 'Knowledge Base', 'SLA Management'],
+    preferred: ['Zendesk', 'Intercom', 'Salesforce Service Cloud', 'Live Chat', 'Phone Support', 'Quality Assurance', 'Training', 'Process Improvement'],
+  },
+  'Engineering': {
+    required: ['Mechanical Design', 'CAD', 'Simulation', 'Manufacturing', 'GD&T', 'Materials', 'Prototyping', 'Testing', 'PLM'],
+    preferred: ['SolidWorks', 'AutoCAD', 'Ansys', 'MATLAB', 'Python', 'CFD', 'FEA', 'Rapid Prototyping', 'Additive Manufacturing', 'Six Sigma'],
+  },
+  'Other': {
+    required: ['Communication', 'Problem Solving', 'Organization', 'Time Management', 'Adaptability', 'Teamwork'],
+    preferred: ['Project Management', 'Analytical Skills', 'Leadership', 'Creativity', 'Customer Focus'],
+  },
+};
 
 const QUESTION_TYPE_OPTIONS = [
   { value: 'text', label: 'Free text' },
@@ -388,6 +591,49 @@ const INITIAL_FORM = {
   screening_questions: [],
   // Step 8 (was Step 7)
   hiring_team: [],
+
+  // Step 6: Hiring & Recruitment Details
+  hiring_manager: '',
+  recruiter_responsible: '',
+  application_deadline: '',
+  application_deadline_none: false,
+  expected_joining_date: '',
+  target_hiring_date: '',
+  number_of_vacancies: 1,
+  hiring_reason: '',
+  interview_pipeline_stages: [],
+  internal_requisition_notes: '',
+
+  // Step 7: Screening & Evaluation
+  // Application Requirements
+  resume_required: true,
+  cover_letter_required: false,
+  portfolio_required: false,
+  additional_documents: [],
+  min_match_threshold: '',
+  auto_screening: false,
+  // Screening Questions
+  screening_questions: [],
+  // Evaluation Criteria
+  evaluation_criteria: [
+    { name: 'Technical Skills', weight: 35 },
+    { name: 'Relevant Experience', weight: 25 },
+    { name: 'Projects', weight: 20 },
+    { name: 'Education', weight: 10 },
+    { name: 'Communication', weight: 10 },
+  ],
+  // AI Screening
+  ai_screening_enabled: false,
+  ai_required_skills: true,
+  ai_experience_relevance: true,
+  ai_education_relevance: true,
+  ai_project_relevance: true,
+  ai_missing_qualifications: true,
+  ai_evidence_summaries: true,
+  // Match Score Config
+  match_required_weight: 50,
+  match_preferred_weight: 30,
+  match_supporting_weight: 20,
 };
 
 const ROLE_SKILL_MAP = {
@@ -1048,12 +1294,11 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
   const STEPS = [
     { id: 'basic', label: 'Basic Job Information', validate: () => validateStep(0) },
     { id: 'description', label: 'Job Description & Responsibilities', validate: () => validateStep(1) },
-    { id: 'compensation', label: 'Compensation & Location', validate: () => validateStep(2) },
+    { id: 'compensation', label: 'Compensation & Benefits', validate: () => validateStep(2) },
+    { id: 'location', label: 'Work Location & Schedule', validate: () => validateStep(3) },
     { id: 'qualifications', label: 'Skills & Qualifications', validate: () => validateStep(3) },
-    { id: 'skills', label: 'Skills & Requirements', validate: () => validateStep(4) },
-    { id: 'deadline', label: 'Application Deadline', validate: () => validateStep(5) },
-    { id: 'screening', label: 'Screening & Interview', validate: () => validateStep(6) },
-    { id: 'team', label: 'Hiring Team', validate: () => validateStep(7) },
+    { id: 'hiring', label: 'Hiring & Recruitment', validate: () => validateStep(4) },
+    { id: 'screening_eval', label: 'Screening & Evaluation', validate: () => validateStep(5) },
   ];
 
   useEffect(() => {
@@ -1250,6 +1495,25 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
       certifications: template.certifications || prev.certifications,
       languages: template.languages || prev.languages,
       additional_qualifications: template.additional_qualifications || prev.additional_qualifications,
+      // Step 7: Screening & Evaluation
+      resume_required: template.resume_required ?? prev.resume_required,
+      cover_letter_required: template.cover_letter_required ?? prev.cover_letter_required,
+      portfolio_required: template.portfolio_required ?? prev.portfolio_required,
+      additional_documents: template.additional_documents || prev.additional_documents,
+      min_match_threshold: template.min_match_threshold ?? prev.min_match_threshold,
+      auto_screening: template.auto_screening ?? prev.auto_screening,
+      screening_questions: template.screening_questions || prev.screening_questions,
+      evaluation_criteria: template.evaluation_criteria || prev.evaluation_criteria,
+      ai_screening_enabled: template.ai_screening_enabled ?? prev.ai_screening_enabled,
+      ai_required_skills: template.ai_required_skills ?? prev.ai_required_skills,
+      ai_experience_relevance: template.ai_experience_relevance ?? prev.ai_experience_relevance,
+      ai_education_relevance: template.ai_education_relevance ?? prev.ai_education_relevance,
+      ai_project_relevance: template.ai_project_relevance ?? prev.ai_project_relevance,
+      ai_missing_qualifications: template.ai_missing_qualifications ?? prev.ai_missing_qualifications,
+      ai_evidence_summaries: template.ai_evidence_summaries ?? prev.ai_evidence_summaries,
+      match_required_weight: template.match_required_weight ?? prev.match_required_weight,
+      match_preferred_weight: template.match_preferred_weight ?? prev.match_preferred_weight,
+      match_supporting_weight: template.match_supporting_weight ?? prev.match_supporting_weight,
     }));
   };
 
@@ -1333,31 +1597,22 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
       const maxExp = numberOrNull(data.max_experience_years);
       if (minExp !== null && maxExp !== null && minExp > maxExp) nextErrors.max_experience_years = 'Maximum experience cannot be lower than minimum.';
     }
-    if (stepIdx === 3) {
-      if (!data.min_education) nextErrors.min_education = 'Minimum education is required.';
-      if (!data.min_experience && data.min_experience !== 0) nextErrors.min_experience = 'Minimum experience is required.';
-      if (!data.required_skills.some(s => s && s.trim().length > 0)) nextErrors.required_skills = 'Add at least one required skill.';
-    }
+      if (stepIdx === 3) {
+        if (!data.min_education) nextErrors.min_education = 'Minimum education is required.';
+        if (!data.min_experience && data.min_experience !== 0) nextErrors.min_experience = 'Minimum experience is required.';
+        if (!data.required_skills.some(s => s?.name?.trim().length > 0)) nextErrors.required_skills = 'Add at least one required skill.';
+      }
     if (stepIdx === 4) {
-      if (splitList(data.must_have_skills).length === 0) nextErrors.must_have_skills = 'Add at least one must-have skill.';
+      if (!data.hiring_manager) nextErrors.hiring_manager = 'Hiring manager is required.';
+      if (!data.recruiter_responsible) nextErrors.recruiter_responsible = 'Recruiter responsible is required.';
+      if (!data.application_deadline && !data.application_deadline_none) nextErrors.application_deadline = 'Application deadline is required (or check "No fixed deadline").';
+      if (!data.number_of_vacancies || data.number_of_vacancies < 1) nextErrors.number_of_vacancies = 'Number of vacancies must be at least 1.';
     }
     if (stepIdx === 5) {
-      // deadline optional
-    }
-    if (stepIdx === 6) {
-      if (data.screening_questions.some((q) => !q.question || q.question.trim().length < 3)) {
-        nextErrors.screening_questions = 'Every screening question needs at least 3 characters.';
-      }
-      if (
-        data.interview_stages.some(
-          (stage) => stage.duration_minutes !== '' && Number(stage.duration_minutes) < 5,
-        )
-      ) {
-        nextErrors.interview_stages = 'Interview stages must be at least 5 minutes.';
-      }
-    }
-    if (stepIdx === 7) {
-      // hiring team optional
+      // Screening & Evaluation validation
+      const totalWeight = data.evaluation_criteria.reduce((sum, c) => sum + (Number(c.weight) || 0), 0);
+      if (totalWeight !== 100) nextErrors.evaluation_criteria = 'Evaluation criteria weights must total 100%.';
+      if (data.evaluation_criteria.some(c => !c.name || !c.weight)) nextErrors.evaluation_criteria = 'All criteria must have a name and weight.';
     }
     return nextErrors;
   };
@@ -1519,13 +1774,9 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
       case 3:
         return <Step4Qualifications formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
       case 4:
-        return <Step4 formData={formData} setField={setField} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
+        return <Step6Hiring formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} teamMembers={user?.team_members || user?.teamMembers || []} currentUser={user} />;
       case 5:
-        return <Step5 formData={formData} setField={setField} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
-      case 6:
-        return <Step6 formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
-      case 7:
-        return <Step7 formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
+        return <Step7Screening formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
       default:
         return null;
     }
@@ -1666,9 +1917,10 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
+export default PostJobModal;
 
 // Step 1: Basic Job Information
 function Step1({ formData, setField, errors, fieldError, inputClass }) {
@@ -2234,95 +2486,535 @@ function Step5({ formData, setField, errors, fieldError, inputClass }) {
   );
 }
 
-// Step 7: Screening & Interview
-function Step6({ formData, setField, setArrayItem, removeArrayItem, errors, fieldError, inputClass }) {
-  return (
-    <>
-      <section>
-        <SectionTitle
-          icon="quiz"
-          title="Screening Questions"
-          subtitle="Required questions and knockout answers are enforced when a candidate applies."
-        />
-        {formData.screening_questions.map((question, index) => (
-          <div key={index} className="p-4 rounded-xl border border-surface-container-high bg-surface-container-low space-y-3 mb-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Question {index + 1}</span>
-              <button type="button" onClick={() => removeArrayItem('screening_questions', index)} className="text-rose-600 text-xs font-bold">Remove</button>
-            </div>
-            <input type="text" value={question.question} onChange={(e) => setArrayItem('screening_questions', index, { question: e.target.value })} className={inputClass()} placeholder="e.g. How many years of Python experience do you have?" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <CustomSelect value={question.type} onChange={(v) => setArrayItem('screening_questions', index, { type: v })} options={QUESTION_TYPE_OPTIONS} />
-              <input type="text" value={question.options} onChange={(e) => setArrayItem('screening_questions', index, { options: e.target.value })} className={inputClass()} placeholder="Options, comma separated" />
-              <input type="text" value={question.knockout_answer} onChange={(e) => setArrayItem('screening_questions', index, { knockout_answer: e.target.value })} className={inputClass()} placeholder="Knockout answer (optional)" />
-            </div>
-            <label className="flex items-center gap-2 text-xs text-on-surface-variant">
-              <input type="checkbox" checked={question.required} onChange={(e) => setArrayItem('screening_questions', index, { required: e.target.checked })} />
-              Required for every applicant
-            </label>
-          </div>
-        ))}
-        {fieldError('screening_questions')}
-        <button
-          type="button"
-          onClick={() => setFormData((prev) => ({ ...prev, screening_questions: [...prev.screening_questions, { ...EMPTY_QUESTION }] }))}
-          className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
-        >
-          + Add screening question
-        </button>
-      </section>
+// Step 6: Hiring & Recruitment Details
+function Step6Hiring({ formData, setField, setArrayItem, removeArrayItem, errors, fieldError, inputClass, teamMembers = [], currentUser = null }) {
+  const currentUserName = currentUser?.name || currentUser?.full_name || currentUser?.email || '';
+  
+  const hiringManagerOptions = teamMembers.length > 0 
+    ? teamMembers.map(m => ({ value: m.name || m.email, label: m.name || m.email }))
+    : currentUserName 
+      ? [{ value: currentUserName, label: `${currentUserName} (you)` }]
+      : [{ value: '', label: 'No team members found' }];
+  
+  const recruiterOptions = teamMembers.length > 0 
+    ? teamMembers.map(m => ({ value: m.name || m.email, label: m.name || m.email }))
+    : currentUserName
+      ? [{ value: currentUserName, label: `${currentUserName} (you)` }]
+      : [{ value: '', label: 'No team members found' }];
 
-      <section>
-        <SectionTitle
-          icon="account_tree"
-          title="Interview Stages"
-          subtitle="This sequence becomes the configured pipeline for applications to this requisition."
-        />
-        {formData.interview_stages.map((stage, index) => (
-          <div key={index} className="grid grid-cols-1 md:grid-cols-4 gap-3 p-3 rounded-xl border border-surface-container-high bg-surface-container-low mb-2">
-            <input type="text" value={stage.name} onChange={(e) => setArrayItem('interview_stages', index, { name: e.target.value })} className={inputClass()} placeholder="Stage name" />
-            <CustomSelect value={stage.type} onChange={(v) => setArrayItem('interview_stages', index, { type: v })} options={INTERVIEW_TYPE_OPTIONS} />
-            <input type="number" min="5" value={stage.duration_minutes} onChange={(e) => setArrayItem('interview_stages', index, { duration_minutes: e.target.value })} className={inputClass(errors.interview_stages)} placeholder="Minutes" />
-            <button type="button" onClick={() => removeArrayItem('interview_stages', index)} className="text-rose-600 text-xs font-bold justify-self-end">Remove</button>
-          </div>
-        ))}
-        {fieldError('interview_stages')}
-        <button
-          type="button"
-          onClick={() => setFormData((prev) => ({ ...prev, interview_stages: [...prev.interview_stages, { ...EMPTY_STAGE }] }))}
-          className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
-        >
-          + Add interview stage
-        </button>
-      </section>
-    </>
-  );
-}
-
-// Step 8: Hiring Team
-function Step7({ formData, setField, setArrayItem, removeArrayItem, errors, fieldError, inputClass }) {
   return (
     <section>
-      <SectionTitle
-        icon="groups"
-        title="Hiring Team"
-        subtitle="Assign the recruiters and interviewers accountable for this requisition."
-      />
-      {formData.hiring_team.map((member, index) => (
-        <div key={index} className="grid grid-cols-1 md:grid-cols-4 gap-3 p-3 rounded-xl border border-surface-container-high bg-surface-container-low mb-2">
-          <input type="text" value={member.name} onChange={(e) => setArrayItem('hiring_team', index, { name: e.target.value })} className={inputClass()} placeholder="Full name" />
-          <input type="email" value={member.email} onChange={(e) => setArrayItem('hiring_team', index, { email: e.target.value })} className={inputClass()} placeholder="Email" />
-          <input type="text" value={member.role} onChange={(e) => setArrayItem('hiring_team', index, { role: e.target.value })} className={inputClass()} placeholder="Role" />
-          <button type="button" onClick={() => removeArrayItem('hiring_team', index)} className="text-rose-600 text-xs font-bold justify-self-end">Remove</button>
+      <div>
+        <SectionTitle
+          icon="groups"
+          title="Hiring & Recruitment Details"
+          subtitle="Define internal hiring information to manage the recruitment process. These details are private and not visible to applicants."
+        />
+
+        {/* 1. Hiring Manager & Recruiter Responsible */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">1. Hiring Team Assignment</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Hiring Manager *</label>
+              <CustomSelect
+                value={formData.hiring_manager}
+                onChange={(v) => setField('hiring_manager', v)}
+                placeholder="Select hiring manager"
+                options={hiringManagerOptions}
+                allowCustom={true}
+                bordered
+                error={!!errors.hiring_manager}
+              />
+              {fieldError('hiring_manager')}
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Recruiter Responsible *</label>
+              <CustomSelect
+                value={formData.recruiter_responsible}
+                onChange={(v) => setField('recruiter_responsible', v)}
+                placeholder="Select recruiter"
+                options={recruiterOptions}
+                allowCustom={true}
+                bordered
+                error={!!errors.recruiter_responsible}
+              />
+              {fieldError('recruiter_responsible')}
+            </div>
+          </div>
         </div>
-      ))}
-      <button
-        type="button"
-        onClick={() => setFormData((prev) => ({ ...prev, hiring_team: [...prev.hiring_team, { ...EMPTY_MEMBER }] }))}
-        className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
-      >
-        + Add team member
-      </button>
+
+        {/* 2. Location Details - Conditional based on Work Mode */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">2. Location Details</h3>
+          
+          <div className="space-y-4">
+            <h4 className="font-medium text-sm text-on-surface-variant">Office Location</h4>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Country *</label>
+                <LocationAutocomplete
+                  value={formData.work_country}
+                  onChange={(v) => setField('work_country', v)}
+                  placeholder="Type country..."
+                  dropUp={true}
+                />
+                {fieldError('work_country')}
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">State/Province *</label>
+                <LocationAutocomplete
+                  value={formData.work_state}
+                  onChange={(v) => setField('work_state', v)}
+                  placeholder="Type state/province..."
+                  dropUp={true}
+                />
+                {fieldError('work_state')}
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">City *</label>
+                <LocationAutocomplete
+                  value={formData.work_city}
+                  onChange={(v) => setField('work_city', v)}
+                  placeholder="Type city..."
+                  dropUp={true}
+                />
+                {fieldError('work_city')}
+              </div>
+              <div className="md:col-span-4">
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Office Address</label>
+                <input
+                  type="text"
+                  value={formData.office_address || ''}
+                  onChange={(e) => setField('office_address', e.target.value)}
+                  className={inputClass()}
+                  placeholder="Street address, building, floor, etc."
+                />
+              </div>
+            </div>
+            
+            <div className="mt-4">
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Expected Office Attendance *</label>
+              <input
+                type="text"
+                value={formData.office_attendance || ''}
+                onChange={(e) => setField('office_attendance', e.target.value)}
+                className={inputClass()}
+                placeholder="e.g. 2 days per week, Tuesdays & Thursdays"
+              />
+              {fieldError('office_attendance')}
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Interview Pipeline */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">3. Interview Pipeline</h3>
+          <p className="text-[11px] text-on-surface-variant mb-3">Define the selection stages. Drag to reorder, click to edit.</p>
+          
+          <div className="space-y-2" id="interview-pipeline-list" role="list">
+            {formData.interview_pipeline_stages.map((stage, index) => (
+              <div
+                key={index}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', index);
+                  e.currentTarget.classList.add('dragging');
+                }}
+                onDragEnd={(e) => {
+                  e.currentTarget.classList.remove('dragging');
+                  const fromIndex = parseInt(e.dataTransfer.getData('text/plain'), 10);
+                  const container = e.currentTarget.parentNode;
+                  const afterElement = getDragAfterElement(container, e.clientY);
+                  let toIndex = Array.from(container.querySelectorAll('[draggable="true"]')).indexOf(e.currentTarget);
+                  if (fromIndex !== toIndex) {
+                    setFormData((prev) => ({
+                      ...prev,
+                      interview_pipeline_stages: reorderArray(prev.interview_pipeline_stages, fromIndex, toIndex),
+                    }));
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  const afterElement = getDragAfterElement(e.currentTarget.parentNode, e.clientY);
+                  const dragging = document.querySelector('.dragging');
+                  if (afterElement == null) {
+                    e.currentTarget.parentNode.appendChild(dragging);
+                  } else {
+                    e.currentTarget.parentNode.insertBefore(dragging, afterElement);
+                  }
+                }}
+                className={`p-4 rounded-xl border border-surface-container-high bg-surface-container-low transition-all ${
+                  index === formData.interview_pipeline_stages.length - 1 ? 'mb-0' : 'mb-3'
+                }`}
+                role="listitem"
+                aria-label={`Stage ${index + 1}`}
+              >
+                {/* Header with drag handle, stage number, and remove button */}
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div className="flex items-center gap-3">
+                    <span className="drag-handle text-on-surface-variant/50 hover:text-on-surface cursor-grab active:cursor-grabbing" role="button" tabIndex={0} aria-label="Drag to reorder">
+                      <span className="material-symbols-outlined text-lg">drag_indicator</span>
+                    </span>
+                    <span className="text-xs font-bold text-primary bg-primary-container/10 px-2.5 py-1 rounded-full text-center min-w-[2.5rem]">{index + 1}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeArrayItem('interview_pipeline_stages', index)}
+                    className="text-rose-600 hover:text-rose-700 p-2 rounded hover:bg-rose-50/50 transition-colors"
+                    aria-label="Remove stage"
+                  >
+                    <span className="material-symbols-outlined text-sm">delete</span>
+                  </button>
+                </div>
+                
+                {/* Form fields in aligned grid - all labels with icons, inputs aligned */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  {/* Stage Name - 6 cols */}
+                  <div className="md:col-span-6">
+                    <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                      Stage Name
+                    </label>
+                    <input
+                      type="text"
+                      value={stage.name}
+                      onChange={(e) => setArrayItem('interview_pipeline_stages', index, { name: e.target.value })}
+                      className={inputClass()}
+                      placeholder="e.g. Resume Screening, Technical Interview"
+                    />
+                  </div>
+                  
+                  {/* Type - 3 cols */}
+                  <div className="md:col-span-3">
+                    <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                      Type
+                    </label>
+                    <CustomSelect
+                      value={stage.type}
+                      onChange={(v) => setArrayItem('interview_pipeline_stages', index, { type: v })}
+                      options={INTERVIEW_TYPE_OPTIONS}
+                      bordered
+                    />
+                  </div>
+                  
+                  {/* Duration - 3 cols */}
+                  <div className="md:col-span-3">
+                    <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                      Duration (min)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="5"
+                        step="5"
+                        value={stage.duration_minutes}
+                        onChange={(e) => setArrayItem('interview_pipeline_stages', index, { duration_minutes: e.target.value ? parseInt(e.target.value) : null })}
+                        className={`${inputClass()} w-full max-w-[100px]`}
+                        placeholder="30"
+                      />
+                      <span className="text-xs text-on-surface-variant">min</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          
+          <button
+            type="button"
+            onClick={() => setFormData((prev) => ({ ...prev, interview_pipeline_stages: [...prev.interview_pipeline_stages, { name: '', type: 'technical', duration_minutes: 30 }] }))}
+            className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
+          >
+            + Add interview stage
+          </button>
+        </div>
+      </div>
     </section>
   );
 }
+
+// Step 7: Screening & Evaluation
+function Step7Screening({ formData, setField, setArrayItem, removeArrayItem, errors, fieldError, inputClass }) {
+  const totalWeight = formData.evaluation_criteria.reduce((sum, c) => sum + (Number(c.weight) || 0), 0);
+  const weightError = totalWeight !== 100;
+  
+  const handleCriteriaChange = (index, field, value) => {
+    const updated = [...formData.evaluation_criteria];
+    updated[index] = { ...updated[index], [field]: value };
+    setField('evaluation_criteria', updated);
+  };
+  
+  const addCriteria = () => {
+    const updated = [...formData.evaluation_criteria, { name: '', weight: 0 }];
+    setField('evaluation_criteria', updated);
+  };
+  
+  const removeCriteria = (index) => {
+    const updated = formData.evaluation_criteria.filter((_, i) => i !== index);
+    setField('evaluation_criteria', updated);
+  };
+
+  return (
+    <section>
+      <div>
+        <SectionTitle
+          icon="psychology"
+          title="Screening & Evaluation"
+          subtitle="Configure how applicants will be evaluated. This is one of the most important steps to make Jobify 2.0 different from a conventional job portal."
+        />
+
+        {/* 1. Application Requirements */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">1. Application Requirements</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.resume_required}
+                  onChange={(e) => setField('resume_required', e.target.checked)}
+                  className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary"
+                />
+                <span className="text-sm font-medium text-on-surface">Resume Required</span>
+              </label>
+            </div>
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.cover_letter_required}
+                  onChange={(e) => setField('cover_letter_required', e.target.checked)}
+                  className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary"
+                />
+                <span className="text-sm font-medium text-on-surface">Cover Letter Required</span>
+              </label>
+            </div>
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.portfolio_required}
+                  onChange={(e) => setField('portfolio_required', e.target.checked)}
+                  className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary"
+                />
+                <span className="text-sm font-medium text-on-surface">Portfolio Required</span>
+              </label>
+            </div>
+            <div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.auto_screening}
+                  onChange={(e) => setField('auto_screening', e.target.checked)}
+                  className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary"
+                />
+                <span className="text-sm font-medium text-on-surface">Auto-screening (AI)</span>
+              </label>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Minimum Match Threshold</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.min_match_threshold}
+                onChange={(e) => setField('min_match_threshold', e.target.value ? parseInt(e.target.value) : null)}
+                className={inputClass()}
+                placeholder="e.g. 70"
+              />
+              <p className="text-[10px] text-on-surface-variant mt-1">Candidates below this match score will be flagged for review.</p>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Additional Documents</label>
+              <input
+                type="text"
+                value={formData.additional_documents?.join(', ') || ''}
+                onChange={(e) => setField('additional_documents', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
+                className={inputClass()}
+                placeholder="Certificates, References, etc. (comma separated)"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Screening Questions */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">2. Screening Questions</h3>
+          <p className="text-[11px] text-on-surface-variant mb-3">Add custom questions to screen candidates. Required questions with knockout answers are enforced.</p>
+          {formData.screening_questions.map((question, index) => (
+            <div key={index} className="p-4 rounded-xl border border-surface-container-high bg-surface-container-low space-y-3 mb-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Question {index + 1}</span>
+                <button type="button" onClick={() => removeArrayItem('screening_questions', index)} className="text-rose-600 text-xs font-bold">Remove</button>
+              </div>
+              <input type="text" value={question.question} onChange={(e) => setArrayItem('screening_questions', index, { question: e.target.value })} className={inputClass()} placeholder="e.g. How many years of Python experience do you have?" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <CustomSelect value={question.type} onChange={(v) => setArrayItem('screening_questions', index, { type: v })} options={QUESTION_TYPE_OPTIONS} />
+                <input type="text" value={question.options} onChange={(e) => setArrayItem('screening_questions', index, { options: e.target.value })} className={inputClass()} placeholder="Options, comma separated" />
+                <input type="text" value={question.knockout_answer} onChange={(e) => setArrayItem('screening_questions', index, { knockout_answer: e.target.value })} className={inputClass()} placeholder="Knockout answer (optional)" />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-on-surface-variant">
+                <input type="checkbox" checked={question.required} onChange={(e) => setArrayItem('screening_questions', index, { required: e.target.checked })} />
+                Required for every applicant
+              </label>
+            </div>
+          ))}
+          {fieldError('screening_questions')}
+          <button
+            type="button"
+            onClick={() => setFormData((prev) => ({ ...prev, screening_questions: [...prev.screening_questions, { ...EMPTY_QUESTION }] }))}
+            className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
+          >
+            + Add screening question
+          </button>
+        </div>
+
+        {/* 3. Candidate Evaluation Criteria */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="font-bold text-sm text-on-surface">3. Candidate Evaluation Criteria</h3>
+              {weightError && <span className="text-xs font-bold text-rose-600 bg-rose-50/50 px-2 py-0.5 rounded">Total: {totalWeight}% (must equal 100%)</span>}
+            </div>
+          </div>
+        <p className="text-[11px] text-on-surface-variant mb-3">Define what matters for this position. Weights must total 100%.</p>
+          {formData.evaluation_criteria.map((criteria, index) => (
+            <div key={index} className="grid grid-cols-1 md:grid-cols-4 gap-3 p-3 rounded-xl border border-surface-container-high bg-surface-container-low mb-2">
+              <div className="md:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">Criteria Name</label>
+                <input
+                  type="text"
+                  value={criteria.name}
+                  onChange={(e) => handleCriteriaChange(index, 'name', e.target.value)}
+                  className={inputClass()}
+                  placeholder="e.g. Technical Skills"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">Weight %</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={criteria.weight}
+                  onChange={(e) => handleCriteriaChange(index, 'weight', parseInt(e.target.value) || 0)}
+                  className={`${inputClass()} w-full max-w-[80px]`}
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() => removeCriteria(index)}
+                  className="text-rose-600 hover:text-rose-700 text-xs font-bold px-2 py-1 rounded hover:bg-rose-50/50 transition-colors"
+                  aria-label="Remove criteria"
+                >
+                  <span className="material-symbols-outlined text-sm">delete</span>
+                </button>
+              </div>
+            </div>
+          ))}
+          {weightError && <p className="text-rose-600 text-xs mt-2">Weights must total exactly 100% before saving.</p>}
+          <button
+            type="button"
+            onClick={addCriteria}
+            className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
+          >
+            + Add criteria
+          </button>
+        </div>
+      </div>
+
+        {/* 4. AI Screening Configuration */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">4. AI Screening Configuration</h3>
+          <p className="text-[11px] text-on-surface-variant mb-3">Enable AI-assisted screening. AI assists recruiters but does not automatically reject applicants.</p>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formData.ai_screening_enabled}
+                onChange={(e) => setField('ai_screening_enabled', e.target.checked)}
+                className="w-5 h-5 rounded border-surface-container-high text-primary focus:ring-primary"
+              />
+              <div>
+                <span className="text-sm font-medium text-on-surface">Enable AI Screening</span>
+                <p className="text-[10px] text-on-surface-variant">AI assists with screening but recruiters retain final decision authority.</p>
+              </div>
+            </label>
+            {formData.ai_screening_enabled && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-7">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={formData.ai_required_skills} onChange={(e) => setField('ai_required_skills', e.target.checked)} className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary" />
+                  <span className="text-sm text-on-surface">Required skill matching</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={formData.ai_experience_relevance} onChange={(e) => setField('ai_experience_relevance', e.target.checked)} className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary" />
+                  <span className="text-sm text-on-surface">Experience relevance</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={formData.ai_education_relevance} onChange={(e) => setField('ai_education_relevance', e.target.checked)} className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary" />
+                  <span className="text-sm text-on-surface">Education relevance</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={formData.ai_project_relevance} onChange={(e) => setField('ai_project_relevance', e.target.checked)} className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary" />
+                  <span className="text-sm text-on-surface">Project relevance</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={formData.ai_missing_qualifications} onChange={(e) => setField('ai_missing_qualifications', e.target.checked)} className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary" />
+                  <span className="text-sm text-on-surface">Missing qualification identification</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={formData.ai_evidence_summaries} onChange={(e) => setField('ai_evidence_summaries', e.target.checked)} className="w-4 h-4 rounded border-surface-container-high text-primary focus:ring-primary" />
+                  <span className="text-sm text-on-surface">Evidence-based candidate summaries</span>
+                </label>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 5. Match Score Configuration */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-3">5. Match Score Configuration</h3>
+          <p className="text-[11px] text-on-surface-variant mb-3">Configure how different qualification levels contribute to the overall match score.</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Required Qualifications Weight</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.match_required_weight}
+                onChange={(e) => setField('match_required_weight', parseInt(e.target.value) || 0)}
+                className={inputClass()}
+              />
+              <p className="text-[10px] text-on-surface-variant mt-1">Must-have requirements</p>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Preferred Qualifications Weight</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.match_preferred_weight}
+                onChange={(e) => setField('match_preferred_weight', parseInt(e.target.value) || 0)}
+                className={inputClass()}
+              />
+              <p className="text-[10px] text-on-surface-variant mt-1">Nice-to-have skills</p>
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Supporting Qualifications Weight</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.match_supporting_weight}
+                onChange={(e) => setField('match_supporting_weight', parseInt(e.target.value) || 0)}
+                className={inputClass()}
+              />
+              <p className="text-[10px] text-on-surface-variant mt-1">Supporting qualifications</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );

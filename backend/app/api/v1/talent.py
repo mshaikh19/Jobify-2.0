@@ -10,12 +10,9 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Sequence
 
-<<<<<<< HEAD
-=======
 import re
 from typing import Any, List, Optional
 from fastapi import APIRouter, HTTPException, status, Depends, Query
->>>>>>> origin/main
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
@@ -92,9 +89,6 @@ _JOB_PROJECTION = {
 }
 
 
-<<<<<<< HEAD
-def _job_profile_from_doc(doc: dict, search_query: Optional[str] = None) -> JobProfile:
-=======
 def _parse_years_experience(value: Any) -> Optional[int]:
     """Best-effort parse of free-text experience fields ("5 years", "3-6 yrs")."""
     if value is None:
@@ -109,7 +103,6 @@ def _parse_years_experience(value: Any) -> Optional[int]:
 
 
 def _job_profile_from_doc(doc: dict) -> JobProfile:
->>>>>>> origin/main
     return JobProfile(
         job_id=str(doc["_id"]),
         title=doc.get("title", ""),
@@ -118,18 +111,12 @@ def _job_profile_from_doc(doc: dict) -> JobProfile:
         requirements=doc.get("requirements") or [],
         location=doc.get("location", ""),
         employer_id=str(doc.get("employer_id", "")),
-<<<<<<< HEAD
-        search_query=search_query,
-        seniority=doc.get("seniority"),
-        work_arrangement=doc.get("work_arrangement"),
-=======
         must_have_skills=doc.get("must_have_skills") or [],
         nice_to_have_skills=doc.get("nice_to_have_skills") or [],
         seniority=doc.get("seniority", ""),
         min_experience_years=doc.get("min_experience_years"),
         max_experience_years=doc.get("max_experience_years"),
         work_arrangement=doc.get("work_arrangement", ""),
->>>>>>> origin/main
     )
 
 
@@ -183,7 +170,6 @@ async def _ensure_embeddings(
     entries = []
     embeddings: Dict[str, List[float]] = {}
     for doc in docs:
-<<<<<<< HEAD
         entity_id = str(doc["_id"])
         text = text_builder(doc)
         if not text.strip():
@@ -198,22 +184,6 @@ async def _ensure_embeddings(
             and all(
                 isinstance(value, (int, float)) and math.isfinite(value)
                 for value in cached
-=======
-        candidates.append(
-            CandidateProfile(
-                candidate_id=str(doc["_id"]),
-                full_name=doc.get("full_name", ""),
-                email=doc.get("email", ""),
-                skills=doc.get("skills") or [],
-                bio=doc.get("bio"),
-                location=doc.get("location") or "",
-                role=doc.get("role", UserRole.JOB_SEEKER.value),
-                years_experience=_parse_years_experience(
-                    doc.get("total_experience") or doc.get("experience")
-                ),
-                headline=doc.get("headline") or "",
-                current_job_title=doc.get("current_job_title") or "",
->>>>>>> origin/main
             )
         ):
             embeddings[entity_id] = cached
