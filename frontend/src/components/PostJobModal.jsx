@@ -3016,5 +3016,6 @@ function Step7Screening({ formData, setField, setArrayItem, removeArrayItem, err
           </div>
         </div>
       </div>
-    </section>
-  );
+    </section>  );
+}
+export default PostJobModal;
