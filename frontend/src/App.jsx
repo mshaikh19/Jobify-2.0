@@ -207,7 +207,12 @@ export default function App() {
       setJobs(response.data?.items || []);
       setSearchPagination(response.data?.pagination || EMPTY_PAGINATION);
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Job search failed.';
+      const detail = err.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d?.msg || JSON.stringify(d)).join(', ')
+        : typeof detail === 'object' && detail !== null
+          ? detail.msg || JSON.stringify(detail)
+          : detail || err.message || 'Job search failed.';
       showToast(msg);
     } finally {
       setLoading(false);

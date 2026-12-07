@@ -1,40 +1,114 @@
-# Jobify 2.0
+# Jobify 2.0 — AI-Augmented Executive Recruitment Platform
 
-Jobify is a full-stack recruitment platform built with **React**, **FastAPI**, and **MongoDB**. Its core unit of work is a **structured requisition**: a recruiter defines the role, must-have and nice-to-have skills, screening questions, interview stages, hiring team, compensation, location, and an application deadline once. Those same fields then drive candidate search, talent matching, application screening, and the ATS pipeline.
+Jobify 2.0 is a full-stack recruitment workspace built with **React 19**, **FastAPI**, and **MongoDB**. Its core unit of work is a **structured requisition**: a recruiter defines the role, must-have and nice-to-have skills, screening questions, configurable interview stages, hiring team, compensation, location, and application deadline once. Those same structured fields power candidate search, semantic talent matching, application screening, and collaborative ATS pipelines.
 
-Candidates follow a retained **Application Record** with a privacy-safe next step, interview invitations they can accept or answer with availability, and shared feedback. Recruiters see the same current **Pipeline Stage** plus the internal record: reviewers, evaluations, private notes, and interview controls. Each role receives only the projection it is authorized to read.
+---
 
-## Live demo
+## Live Demo
 
 | Surface | URL |
 | --- | --- |
-| Web app | https://jobify-2-0.vercel.app |
-| API health | https://jobify-2-0.onrender.com/health |
-| API docs | https://jobify-2-0.onrender.com/docs |
+| Web App (Vercel) | https://jobify-2-0.vercel.app |
+| API Health (Render) | https://jobify-2-0.onrender.com/health |
+| Interactive API Docs (Swagger) | https://jobify-2-0.onrender.com/docs |
 
-## What a structured requisition powers
+### Live Demo Walkthrough: Candidate (Job Seeker) Workflow (Login → Logout)
 
-1. **Matching** — `must_have_skills`, `nice_to_have_skills`, `seniority`, `min_experience_years`, `max_experience_years`, and `work_arrangement` are read by `TalentMatchingService` (`backend/app/services/talent_matching.py:288-366`).
-2. **Screening** — required `screening_questions`, single-choice validation, and `knockout_answer` are enforced server-side before an application is stored (`backend/app/api/v1/applications.py:43-95`).
-3. **Pipeline** — configured `interview_stages` are returned by the requisition pipeline endpoint (`backend/app/api/v1/jobs.py:570-585`); the recruiter ATS renders one column per Pipeline Stage and mirrors the server transition table in its menu (`frontend/src/pages/employer/AtsPipelinePage.jsx:5-23`, `frontend/src/pages/employer/AtsPipelinePage.jsx:54-61`).
-4. **Lifecycle** — a requisition moves through `draft → published → paused → closed` with history, and illegal transitions are rejected (`backend/app/api/v1/jobs.py:42-48`, `backend/app/api/v1/jobs.py:203-234`).
-5. **Reuse** — built-in and saved templates pre-fill the structured parts, and cloning creates a fresh draft (`backend/app/services/requisition_templates.py:46-147`, `backend/app/api/v1/jobs.py:587-609`).
-6. **Candidate lifecycle** — applications move through a validated, idempotent transition table with reviewers, evaluations, interviews, and a retained withdrawal (`backend/app/services/application_workflow.py:30-39`, `backend/app/services/application_workflow.py:235-337`).
-7. **Role-scoped visibility** — candidate and recruiter views are separate projections of one document, so the candidate never receives reviewer identities, `recruiter_notes`, internal history notes, or the evaluator's recommendation (`backend/app/services/application_workflow.py:368-395`).
-8. **Google sign-in** — the browser posts a Google Identity Services ID token to `POST /api/v1/auth/google`; the server verifies it against Google's JWKS before creating or linking the account (`backend/app/core/google_oauth.py:86-125`, `backend/app/api/v1/auth.py:240-333`).
+1. **Sign In / Register:** Open https://jobify-2-0.vercel.app, click **Sign In** (or **Create Account**), select the **Candidate** role, and sign in with email/password or **Continue with Google**.
+2. **Complete Profile & Opt Into Discovery:** Open the **Candidate Dashboard**, review/update your skills, headline, and experience, and toggle **Discoverable to Recruiters** on (off by default) so recruiters can find you in semantic talent search.
+3. **Add Verified Portfolio Evidence:** On the **Candidate Dashboard**, under **Verified Skills & Portfolio Evidence**, add a GitHub/portfolio URL with explicit metadata-check consent (kept separate from your semantic match score).
+4. **Search & Explore Requisitions:** From the **Landing** hero or **Explore Jobs** tab, filter published requisitions by keyword, location, category, seniority, or work arrangement.
+5. **View Semantic Recommendations ("For You"):** Click **For You** on **Explore Jobs** to rank active requisitions against your profile—inspect the match score, matched skills, transferable skills, and uncertainty note, and submit **Relevant / Not relevant** feedback.
+6. **Apply with Screening Answers:** Click **Apply** on a requisition, attach your resume/cover letter, answer any required or single-choice **Screening Questions**, and submit.
+7. **Track Pipeline Stage & Respond to Interviews:** Open **My Applications** to view your current **Pipeline Stage**, **Next Step**, **Shared Feedback** (candidate-safe), and respond to any **Interview** invitations (accept, decline, or send availability slots)—or **Withdraw** (retained for 365 days).
+8. **Message & Notifications:** Open **Messages** to chat in real time with recruiters and check the notification feed for stage/interview updates.
+9. **Sign Out:** Click **Sign Out** in the top navigation bar to clear your session and return to the landing page.
 
-Candidate-facing search only returns `published` (including legacy `active`) requisitions whose deadline has not passed (`backend/app/api/v1/jobs.py:40`, `backend/app/api/v1/jobs.py:411-421`).
+### Live Demo Walkthrough: Employer (Recruiter) Workflow (Login → Logout)
 
-## Tech stack
+1. **Sign In / Register:** Open https://jobify-2-0.vercel.app, click **Sign In** (or **Create Account**), select the **Employer** role, and sign in with email/password or **Continue with Google**.
+2. **Create a Structured Requisition:** Open **Employer Jobs** → **Post Job** (or start from a **Requisition Template**), fill in title, description, `must_have_skills`, `nice_to_have_skills`, `seniority`, `work_arrangement`, **Screening Questions**, **Interview Stages**, compensation, and application deadline, then publish (`draft → published`).
+3. **Search Talent Pool (Semantic Matching):** Open **Talent Pool**, select a published requisition, and filter opted-in candidates by semantic query, location, seniority, and work arrangement—inspect match scores, source-linked evidence, transferable skills, and uncertainty notes, and submit **Relevant / Not relevant** feedback.
+4. **Manage ATS Pipeline & Collaborate:** Open **ATS Pipeline** to view candidates across configured stages (with SLA indicators), drag-and-drop candidates between stages (concurrency-safe), and click a card to:
+   - Submit an independent **Scorecard** (competency ratings, written evidence, recommendation).
+   - Add **Internal** (team-only) or **Candidate Visible** notes.
+   - Create/complete **Tasks** and inspect the immutable **Audit History**.
+5. **Schedule Interviews & Message Candidates:** Propose or schedule **Interviews** on an application and use **Messages** for real-time candidate communication.
+6. **Sign Out:** Click **Sign Out** in the top navigation bar to end the recruiter session.
 
-- **Frontend:** React 19, Vite, TailwindCSS v4, Axios, Socket.IO client
-- **Backend:** Python 3.11, FastAPI, Uvicorn, Motor (async MongoDB), Pydantic v2, PyJWT
-- **Database:** MongoDB Atlas or a local MongoDB instance
-- **Matching:** deterministic, dependency-free scoring service (no external ML call)
+### Live Demo Walkthrough: Admin Workflow (Login → Logout)
 
-## Run locally (4 commands)
+1. **Sign In:** Open https://jobify-2-0.vercel.app (or Swagger UI at https://jobify-2-0.onrender.com/docs) and sign in with an **Admin** account (`role: admin`).
+2. **Platform Overview & User Management:** View platform-wide user/requisition counts, inspect or manage user accounts, and verify role-based access boundaries across endpoints.
+3. **Retention & Compliance Purge:** Trigger `POST /api/v1/admin/applications/purge-withdrawn` to permanently delete only withdrawn **Application Records** whose 365-day **Retention Window** (`retention_until`) has expired.
+4. **Operational Health & Monitoring:** Check `GET /health`, `GET /db-check`, and `GET /api/v1/talent/health` to monitor MongoDB connectivity, FastEmbed model load status, cache hit rate, latency, error rate, and vector index configuration.
+5. **Sign Out:** Click **Sign Out** in the top navigation bar to end the admin session.
 
-Run these from the repository root:
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    UI["React 19 + Vite + TailwindCSS v4"] -->|REST / JWT| API["FastAPI (/api/v1)"]
+    UI -->|Realtime WebSockets| WS["Socket.IO (/socket.io)"]
+    API --> Auth["Auth & Google OAuth"]
+    API --> Jobs["Structured Requisitions & Lifecycle"]
+    API --> Match["Semantic Matching (FastEmbed + Lexical Fallback)"]
+    API --> Pipeline["Configurable ATS, Scorecards & Audit Trail"]
+    API --> Verify["Portfolio Evidence & Isolated Micro-Tasks"]
+    API --> Msg["Messaging, Rate Limits & Notifications"]
+    Auth & Jobs & Match & Pipeline & Verify & Msg --> DB[("MongoDB / Motor")]
+```
+
+---
+
+## Core Capabilities
+
+### 1. Authentication, Profiles & Role-Scoped Visibility
+- Email/password JWT authentication plus **Google Identity Services** sign-in (`POST /api/v1/auth/google`) verified against Google's JWKS.
+- Role-based access control (`job_seeker`, `employer`, `admin`) enforced in every API endpoint.
+- Separate candidate and recruiter projections ensure candidates never see private `recruiter_notes`, internal history notes, or reviewer deliberations.
+
+### 2. Structured Job Requisitions & Lifecycle
+- Requisitions carry `must_have_skills`, `nice_to_have_skills`, `seniority`, `work_arrangement`, `min_experience_years`, `max_experience_years`, `screening_questions`, `interview_stages`, `hiring_team`, and `application_deadline`.
+- Validated lifecycle transitions (`draft → published → paused → closed`) with status history.
+- Built-in and employer-saved requisition templates plus one-click draft cloning.
+
+### 3. Semantic Talent Matching & Decision Support
+- **Bidirectional matching:** candidate-to-job recommendations (`GET /api/v1/talent/recommended-jobs`) and opt-in recruiter-to-candidate ranking (`GET /api/v1/talent/match/{job_id}`).
+- **Local embeddings + monitored fallback:** uses `BAAI/bge-small-en-v1.5` via FastEmbed with SHA-256 source-text fingerprinting, model-version cache invalidation, optional MongoDB `$vectorSearch` indexing, and automatic deterministic lexical fallback when embeddings are unavailable.
+- **Explainability & fairness:** surfaces matched skills, transferable skills, source-linked profile evidence, and uncertainty notes. Protected attributes are excluded from ranking text (0.0 subgroup disparity verified in tests), and scores are explicitly presented as human decision support.
+- **Observability & feedback:** `GET /api/v1/talent/health` exposes latency, model load, cache hit rate, and error metrics; `POST /api/v1/talent/feedback` records relevance feedback.
+
+### 4. Hiring Team Collaboration & Configurable ATS Pipeline
+- **Configurable stages:** per-requisition pipeline stages (`GET/PUT /api/v1/pipeline/jobs/{job_id}/stages`) with ordering, terminal states, and SLA hours.
+- **Team & reviewer assignments:** assign `recruiter`, `hiring_manager`, and `interviewer` roles per requisition.
+- **Independent scorecards & append-only notes:** multiple reviewers submit structured competency ratings and written evidence without overwriting each other; notes distinguish `internal` team deliberations from `candidate_visible` feedback.
+- **Concurrency-safe transitions & audit trail:** optimistic locking (`expected_version` returning `409 Conflict` on stale updates), append-only `pipeline_audit_events`, task/interview-plan tracking, and candidate-safe notifications.
+
+### 5. Verified Skills, Portfolio Evidence & Micro-Tasks
+- **Candidate-controlled portfolio links:** SSRF-safe URL validation, GitHub slug extraction, explicit external-access consent, and candidate deletion of outdated evidence.
+- **Isolated micro-task challenges:** timed coding/SQL templates with evaluation rubrics, accessibility accommodations, and explicit candidate disclosure consent. Submitted code is **never executed on the API host** (`host_execution: false`, `network_isolated: true`).
+- **Signal separation:** verified skill evidence is stored separately from semantic match scores with an explicit disclosure.
+
+### 6. Realtime Messaging & Workflow Notifications
+- Socket.IO + REST messaging with strict participant authorization, sliding-window rate limiting (`429 Too Many Requests`), abuse reporting (`POST /api/v1/messages/report`), and persisted unread counts (`GET /api/v1/messages/unread-count`).
+- In-app notifications and per-user notification preferences (`GET/PUT /api/v1/notifications/preferences`).
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, Vite, TailwindCSS v4, Axios, Socket.IO Client
+- **Backend:** Python 3.11+, FastAPI, Uvicorn, Motor (async MongoDB), Pydantic v2, PyJWT, FastEmbed
+- **Database:** MongoDB Atlas or local MongoDB
+
+---
+
+## Run Locally (4 Commands)
+
+Run from the repository root (≤ 5 commands):
 
 ```bash
 pip install -r backend/requirements.txt
@@ -43,7 +117,7 @@ npm --prefix frontend install
 npm --prefix frontend run dev
 ```
 
-Before starting the backend, create `backend/.env` with the database and auth settings:
+Create `backend/.env`:
 
 ```env
 MONGODB_URL=mongodb://localhost:27017
@@ -51,91 +125,90 @@ DATABASE_NAME=jobify
 SECRET_KEY=replace-with-a-random-secret-at-least-32-characters-long
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=1440
+ENVIRONMENT=development
 GOOGLE_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
 FRONTEND_URL=http://localhost:5173
 ```
 
-Google sign-in is optional. Leave `GOOGLE_CLIENT_ID` empty to disable it; `POST /api/v1/auth/google` then returns `503`. Set the same client ID as `VITE_GOOGLE_CLIENT_ID` in `frontend/.env` so the Google Identity Services button can issue the ID token. `GOOGLE_CLIENT_ID` accepts a comma-separated list when one deployment serves more than one origin. Add `http://localhost:5173`, `http://127.0.0.1:5173`, and the deployed frontend origin to the OAuth client's authorized JavaScript origins.
+> **Note:** In production (`ENVIRONMENT=production`), `SECRET_KEY` must be set to a secure non-default value. Google sign-in is optional (`GOOGLE_CLIENT_ID` empty disables it).
 
-Use your MongoDB Atlas connection string in place of the local URL if needed. The API starts even when MongoDB is unreachable; use `GET /health` for liveness and `GET /db-check` for connectivity. The frontend reads `VITE_API_URL` (default `http://127.0.0.1:8000`) from `frontend/.env`.
+- **Web App:** `http://localhost:5173`
+- **API:** `http://127.0.0.1:8000`
+- **Swagger UI:** `http://127.0.0.1:8000/docs`
 
-- Web app: `http://localhost:5173`
-- API: `http://127.0.0.1:8000`
-- Swagger UI: `http://127.0.0.1:8000/docs`
+---
 
-## Verify the submission
+## Verification & Testing
 
 ```bash
+# Backend unit & integration test suite
 cd backend
 python -m pytest -q
+
+# Frontend production build & lint
 cd ..
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```
 
-The backend suite covers the structured requisition schema, lifecycle transitions, legacy-status normalisation, saved templates, matching signals, screening enforcement, deadline enforcement, Google ID-token verification, application transitions, withdrawal retention, interview state, and candidate/recruiter projections — **45 passed** (11 requisition, 9 matching, 10 Google sign-in, 15 application lifecycle). See [`TESTING.md`](TESTING.md) for the rule-to-test table and the honest weak-test note.
+---
 
-## Key API routes
+## Key API Routes (`/api/v1`)
 
-All application routes are mounted under `/api/v1`.
-
-| Method | Route | Purpose |
+| Domain | Method & Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/jobs` | Search published, unexpired requisitions with filters, sorting, and pagination |
-| `GET` | `/jobs/{id}` | Read one requisition and its structured fields |
-| `POST` | `/jobs` | Create a requisition as `draft` or `published` |
-| `PUT` | `/jobs/{id}` | Update a requisition (including a validated status change) |
-| `PATCH` | `/jobs/{id}/status` | Change lifecycle state and append history |
-| `POST` | `/jobs/{id}/duplicate` | Clone a requisition as a draft |
-| `GET` | `/jobs/{id}/pipeline` | Read configured interview stages, questions, and hiring team |
-| `GET` | `/jobs/templates` | List built-in and employer-saved templates |
-| `POST` | `/jobs/templates` | Save a requisition as a reusable template |
-| `POST` | `/jobs/templates/{id}/create` | Create a requisition from a template |
-| `POST` | `/applications` | Apply with screening answers (status and deadline enforced) |
-| `GET` | `/applications/my` | Read the candidate's projected application records |
-| `GET` | `/applications/job/{job_id}` | Read the recruiter projection for one requisition |
-| `GET` | `/applications/{id}` | Read one application scoped to the viewer's role |
-| `DELETE` | `/applications/{id}` | Withdraw as the candidate; retains the record for 365 days |
-| `PATCH` | `/applications/{id}/status` | Advance a Pipeline Stage through the validated transition table |
-| `PATCH` | `/applications/{id}/reviewers` | Assign reviewers (recruiter only) |
-| `POST` | `/applications/{id}/evaluations` | Add an evaluation (recruiter only) |
-| `POST` | `/applications/{id}/interviews` | Propose or schedule an interview |
-| `PATCH` | `/applications/{id}/interviews/{interview_id}` | Update or cancel an interview |
-| `POST` | `/applications/{id}/interviews/{interview_id}/respond` | Candidate accepts, declines, or sends availability |
-| `GET` | `/notifications` | Read the signed-in user's in-app notification feed |
-| `POST` | `/notifications/{id}/read` | Mark one notification read |
-| `POST` | `/notifications/read-all` | Mark all notifications read |
-| `POST` | `/auth/google` | Verify a Google ID token and create or link the account |
-| `POST` | `/admin/applications/purge-withdrawn` | Delete only withdrawals past `retention_until` (admin only) |
-| `GET` | `/talent/match/{job_id}` | Rank candidates for a requisition |
+| **Auth** | `POST /auth/register`, `POST /auth/json-login`, `POST /auth/google` | Account registration, JWT login, Google OAuth |
+| **Jobs** | `GET /jobs`, `POST /jobs`, `PATCH /jobs/{id}/status`, `POST /jobs/{id}/duplicate` | Search, create, lifecycle transitions, clone |
+| **Templates** | `GET /jobs/templates`, `POST /jobs/templates`, `POST /jobs/templates/{id}/create` | Reusable requisition templates |
+| **Applications** | `POST /applications`, `GET /applications/my`, `DELETE /applications/{id}` | Apply with screening answers, view, withdraw (retained 365d) |
+| **Talent Matching** | `GET /talent/match/{job_id}`, `GET /talent/recommended-jobs`, `POST /talent/feedback`, `GET /talent/health` | Semantic matching, feedback, observability |
+| **Pipeline** | `GET/PUT /pipeline/jobs/{id}/stages`, `POST /pipeline/applications/{id}/transition` | Configurable stages, concurrency-safe moves |
+| **Collaboration** | `POST /pipeline/applications/{id}/scorecards`, `POST /pipeline/applications/{id}/notes`, `POST /pipeline/applications/{id}/tasks` | Scorecards, internal/public notes, tasks, history |
+| **Verification** | `POST /verification/portfolio`, `GET /verification/challenges`, `POST /verification/challenges/submit`, `GET /verification/candidates/{id}/evidence` | Portfolio links & isolated micro-tasks |
+| **Messaging** | `GET/POST /messages/conversations`, `GET /messages/unread-count`, `POST /messages/report` | Participant-checked messaging & abuse reports |
+| **Notifications** | `GET /notifications`, `POST /notifications/read-all`, `GET/PUT /notifications/preferences` | In-app feed & preferences |
 
-## Project documents
+---
 
-- [`UBIQUITOUS_LANGUAGE.md`](UBIQUITOUS_LANGUAGE.md) — domain vocabulary, code locations, and resolved ambiguities.
-- [`DESIGN.md`](DESIGN.md) — five enforced product rules, design decisions, boundaries, and AI-use notes.
-- [`TESTING.md`](TESTING.md) — rule-to-test traceability, coverage count, and weak-test analysis.
+## SOLID Principles in Jobify 2.0
 
-## Repository layout
+| Principle | One-line summary | Where used in our app | File |
+| --- | --- | --- | --- |
+| **S — Single Responsibility** | One class/module, one reason to change | Pure matching/scoring logic is separated from HTTP routing and MongoDB persistence | `backend/app/services/talent_matching.py` |
+| **O — Open/Closed** | Open for extension, closed for modification | Append-only `Scorecard`, `ApplicationNote`, `PipelineTask`, and `AuditEvent` records extend collaboration without mutating core application fields | `backend/app/api/v1/pipeline.py` |
+| **L — Liskov Substitution** | A subclass must be usable as its base class | `TalentMatchResponse` extends `TalentCandidateResponse` and `JobMatchResponse` extends `JobResponse` without breaking base response contracts | `backend/app/schemas/user.py`, `backend/app/schemas/job.py` |
+| **I — Interface Segregation** | Many small interfaces beat one large one | Role-scoped projections (`ApplicationResponse` for Candidates vs. `RecruiterApplicationResponse` for Recruiters) expose only what each role needs | `backend/app/schemas/application.py`, `backend/app/services/application_workflow.py` |
+| **D — Dependency Inversion** | Both sides depend on an abstraction | `SemanticTalentMatchingService` accepts an injectable `embedder` callable and `evaluate_in_sandbox` abstracts code execution behind `JOBIFY_SANDBOX_URL` | `backend/app/services/talent_matching.py`, `backend/app/services/sandbox_runner.py` |
+
+### Cohesion & Coupling Principles
+
+| Principle | One-line summary | Where used in our app | File |
+| --- | --- | --- | --- |
+| **High Cohesion** | Related responsibilities live together in one focused module | Domain logic is grouped by responsibility: matching/scoring, IR evaluation, sandbox boundary, and application workflow projections each live in their own focused service | `backend/app/services/talent_matching.py`, `backend/app/services/matching_eval.py`, `backend/app/services/sandbox_runner.py`, `backend/app/services/application_workflow.py` |
+| **Low Coupling** | Modules interact through narrow contracts without depending on internals | Pure services have zero FastAPI or Motor/MongoDB imports; frontend pages talk to the backend only through a single Axios API layer (`api.js`) and shared search contract (`jobSearch.js`) | `frontend/src/services/api.js`, `frontend/src/utils/jobSearch.js`, `backend/app/core/database.py` |
+
+---
+
+## Repository Layout
 
 ```text
 Jobify/
 ├── backend/
 │   ├── app/
-│   │   ├── api/v1/          # Auth, jobs, applications, notifications, talent, uploads, messages
-│   │   ├── core/            # Config, database, security, Google ID-token verification
-│   │   ├── schemas/         # Pydantic contracts (job.py, application.py, user.py)
-│   │   └── services/        # Talent matching, requisition templates, application workflow, notifications
-│   └── tests/
+│   │   ├── api/v1/          # Auth, jobs, applications, talent, pipeline, verification, messages, notifications
+│   │   ├── core/            # Config, database indexes, security, Google OAuth
+│   │   ├── schemas/         # Pydantic contracts
+│   │   ├── services/        # Matching, evaluation, sandbox runner, templates, workflow, screening
+│   │   └── sockets/         # Socket.IO server
+│   └── tests/               # Automated unit & workflow test suites
 ├── frontend/
 │   └── src/
-│       ├── components/      # PostJobModal, JobApplyModal, shared UI
-│       ├── pages/           # Public, candidate, employer screens
-│       ├── services/        # Axios API layer
-│       └── utils/           # Shared job-search contract
-├── render.yaml              # Render backend + database blueprint
-└── README.md
+│       ├── components/      # Shared modals, navbar, selects, toasts
+│       ├── pages/           # Public, candidate, employer, and messaging screens
+│       ├── services/        # Axios API client
+│       └── utils/           # Search contracts & helpers
+├── render.yaml              # Render deployment blueprint
+├── DESIGN.md                # Architecture & product guardrails
+├── TESTING.md               # Test traceability
+└── UBIQUITOUS_LANGUAGE.md   # Domain glossary
 ```
-
-## Data honesty
-
-Candidate-facing compensation, location source, and company-verification badges are read from the requisition or employer record rather than hard-coded marketing copy (`backend/app/api/v1/jobs.py:157-168`, `backend/app/api/v1/auth.py:520-529`). Landing-page counts are derived from live published requisitions (`frontend/src/pages/public/LandingPage.jsx:49`). Seed/demo records are platform data, not customer case studies; the landing page does not present invented customer counts or testimonials.
