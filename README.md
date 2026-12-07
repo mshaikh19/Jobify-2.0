@@ -138,6 +138,25 @@ npm --prefix frontend run lint
 
 ---
 
+## SOLID Principles in Jobify 2.0
+
+| Principle | One-line summary | Where used in our app | File |
+| --- | --- | --- | --- |
+| **S — Single Responsibility** | One class/module, one reason to change | Pure matching/scoring logic is separated from HTTP routing and MongoDB persistence | `backend/app/services/talent_matching.py` |
+| **O — Open/Closed** | Open for extension, closed for modification | Append-only `Scorecard`, `ApplicationNote`, `PipelineTask`, and `AuditEvent` records extend collaboration without mutating core application fields | `backend/app/api/v1/pipeline.py` |
+| **L — Liskov Substitution** | A subclass must be usable as its base class | `TalentMatchResponse` extends `TalentCandidateResponse` and `JobMatchResponse` extends `JobResponse` without breaking base response contracts | `backend/app/schemas/user.py`, `backend/app/schemas/job.py` |
+| **I — Interface Segregation** | Many small interfaces beat one large one | Role-scoped projections (`ApplicationResponse` for Candidates vs. `RecruiterApplicationResponse` for Recruiters) expose only what each role needs | `backend/app/schemas/application.py`, `backend/app/services/application_workflow.py` |
+| **D — Dependency Inversion** | Both sides depend on an abstraction | `SemanticTalentMatchingService` accepts an injectable `embedder` callable and `evaluate_in_sandbox` abstracts code execution behind `JOBIFY_SANDBOX_URL` | `backend/app/services/talent_matching.py`, `backend/app/services/sandbox_runner.py` |
+
+### Cohesion & Coupling Principles
+
+| Principle | One-line summary | Where used in our app | File |
+| --- | --- | --- | --- |
+| **High Cohesion** | Related responsibilities live together in one focused module | Domain logic is grouped by responsibility: matching/scoring, IR evaluation, sandbox boundary, and application workflow projections each live in their own focused service | `backend/app/services/talent_matching.py`, `backend/app/services/matching_eval.py`, `backend/app/services/sandbox_runner.py`, `backend/app/services/application_workflow.py` |
+| **Low Coupling** | Modules interact through narrow contracts without depending on internals | Pure services have zero FastAPI or Motor/MongoDB imports; frontend pages talk to the backend only through a single Axios API layer (`api.js`) and shared search contract (`jobSearch.js`) | `frontend/src/services/api.js`, `frontend/src/utils/jobSearch.js`, `backend/app/core/database.py` |
+
+---
+
 ## Repository Layout
 
 ```text
