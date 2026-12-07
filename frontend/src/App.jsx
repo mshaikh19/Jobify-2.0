@@ -455,6 +455,14 @@ export default function App() {
     setApplyModalJob(job);
   };
 
+  const handleApplySuccess = (newApp) => {
+    if (newApp) {
+      setApplications((prev) => [newApp, ...prev]);
+    }
+    setApplyModalJob(null);
+    showToast('Application submitted!');
+  };
+
   const onNavigate = (tab) => {
     const routeMap = {
       'landing': '/',
@@ -730,7 +738,7 @@ export default function App() {
             job={applyModalJob}
             session={applyModalSession}
             onClose={() => setApplyModalJob(null)}
-            onSubmit={handleApplySubmit}
+            onApplySuccess={handleApplySuccess}
             user={user}
             isAuthenticated={isAuthenticated}
             savedJobIds={savedJobIds}
