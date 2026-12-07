@@ -9,6 +9,7 @@ from pydantic import BaseModel, EmailStr, Field
 from app.api.deps import get_current_user, require_roles
 from app.core.database import db
 from app.schemas.user import UserRole
+from app.utils.email import send_invite_email
 
 router = APIRouter(prefix="/teams", tags=["Team Management"])
 
@@ -24,6 +25,9 @@ class TeamMemberCreate(BaseModel):
     reporting_manager: Optional[str] = None
     role: str = Field(..., pattern="^(owner|admin|recruiter|hiring_manager|viewer)$")
     message: Optional[str] = None
+    send_invitation_email: bool = True
+    invitation_expiry_days: Optional[int] = 7
+    welcome_message: Optional[str] = None
 
 
 class TeamMemberUpdate(BaseModel):
@@ -173,6 +177,16 @@ async def invite_member(
         {"$push": {"members": new_member}, "$set": {"updated_at": now}}
     )
     
+    # Send invitation email if requested
+    if invite.send_invitation_email:
+        send_invite_email(
+            to_email=invite.email,
+            inviter_name=current_user.get("full_name", "A teammate"),
+            inviter_email=current_user.get("email", ""),
+            role=invite.role,
+            welcome_message=invite.welcome_message,
+        )
+    
     new_member["id"] = str(ObjectId())
     return new_member
 
@@ -287,6 +301,13 @@ async def resend_invite(
         {"$set": {f"members.{member_index}": member, "updated_at": now}}
     )
     
-    # TODO: Send email notification
+    # Resend invitation email
+    send_invite_email(
+        to_email=member.get("email", ""),
+        inviter_name=current_user.get("full_name", "A teammate"),
+        inviter_email=current_user.get("email", ""),
+        role=member.get("role", "member"),
+        welcome_message=member.get("welcome_message"),
+    )
     
     return member

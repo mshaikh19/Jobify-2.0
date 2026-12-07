@@ -63,5 +63,14 @@ class Settings:
     CONSENT_VERSION: str = os.getenv("CONSENT_VERSION", "1.0")
     CONSENT_REQUIRED: bool = os.getenv("CONSENT_REQUIRED", "true").lower() == "true"
 
+    # SMTP / email settings (used for team invitation emails)
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USER: str = os.getenv("SMTP_USER", "")
+    SMTP_PASS: str = os.getenv("SMTP_PASS", "")
+    SMTP_FROM: str = os.getenv("SMTP_FROM", "")
+    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "Jobify")
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+
 
 settings = Settings()
