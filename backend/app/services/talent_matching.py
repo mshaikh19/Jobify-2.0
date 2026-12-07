@@ -20,7 +20,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
@@ -135,7 +135,7 @@ class FastEmbedEncoder:
         with self._lock:
             if self._model is None:
                 started = time.perf_counter()
-                from fastembed import TextEmbedding
+                from fastembed import TextEmbedding  # type: ignore[import-not-found]
 
                 self._model = TextEmbedding(model_name=self.model_name)
                 if self.metrics is not None:
@@ -237,6 +237,7 @@ class CandidateProfile:
     seniority: Optional[str] = None
     work_arrangement: Optional[str] = None
     headline: Optional[str] = None
+    current_job_title: Optional[str] = None
     experience: Optional[str] = None
     years_experience: Optional[int] = None
     current_job_title: str = ""
@@ -428,8 +429,8 @@ class TalentMatchingService:
         self, job: JobProfile, candidate: CandidateProfile
     ) -> float:
         """Reward candidates whose location fits the work arrangement."""
-        arrangement = _normalize(job.work_arrangement)
-        candidate_location = _normalize(candidate.location)
+        arrangement = _normalize(job.work_arrangement or "")
+        candidate_location = _normalize(candidate.location or "")
         if not arrangement or not candidate_location:
             return 0.0
         if arrangement == "remote":

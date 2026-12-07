@@ -79,6 +79,10 @@ async def init_db():
         await db.application_notes.create_index([("application_id", 1), ("created_at", -1)])
         await db.pipeline_tasks.create_index([("application_id", 1), ("created_at", -1)])
         await db.pipeline_audit_events.create_index([("application_id", 1), ("created_at", -1)])
+
+        # Verification & portfolio evidence indexes
+        await db.portfolio_links.create_index([("candidate_id", 1), ("created_at", -1)])
+        await db.challenge_submissions.create_index([("candidate_id", 1), ("created_at", -1)])
         
         # Screening reports collection indexes
         await db.screening_reports.create_index([("application_id", 1)], unique=True)

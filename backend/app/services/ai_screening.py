@@ -1,13 +1,18 @@
 """AI Screening Service for candidate evaluation."""
 
+import asyncio
 import json
 import logging
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from bson import ObjectId
-from google import genai
-from google.genai import types
+try:
+    from google import genai  # type: ignore[import-not-found]
+    from google.genai import types  # type: ignore[import-not-found]
+except ImportError:
+    genai = None  # type: ignore[assignment]
+    types = None  # type: ignore[assignment]
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
@@ -52,6 +57,8 @@ class ScreeningLLMClient:
     def _get_client(self):
         if self._client is not None:
             return self._client
+        if genai is None:
+            raise ValueError("google-genai package is not installed")
         
         api_key = os.getenv("GEMINI_API_KEY", "")
         service_account_path = os.getenv("GEMINI_SERVICE_ACCOUNT_PATH", "")

@@ -64,6 +64,15 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
       .catch(() => {});
   }, [selectedRoleFilter, filteredApps.length]);
 
+  useEffect(() => {
+    if (!activeApp) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setActiveApp(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeApp]);
+
   const loadCollaboration = async (app) => {
     setActiveApp(app);
     setCollabLoading(true);
