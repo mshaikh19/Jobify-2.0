@@ -273,7 +273,7 @@ async def resend_invite(
     member_id: str,
     current_user: dict = Depends(require_roles(["employer", "admin"])),
 ):
-    """Resend invitation to a pending member."""
+    """Resend invitation to a team member."""
     team = await get_user_team(current_user["id"])
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
@@ -288,9 +288,6 @@ async def resend_invite(
         raise HTTPException(status_code=404, detail="Member not found")
     
     member = team["members"][member_index]
-    
-    if member.get("status") != "pending":
-        raise HTTPException(status_code=400, detail="Can only resend invite to pending members")
     
     now = datetime.now(timezone.utc)
     member["invited_at"] = now

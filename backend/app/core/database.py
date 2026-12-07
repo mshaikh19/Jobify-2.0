@@ -1,5 +1,8 @@
 import logging
 import socket
+import os
+from datetime import datetime, timezone
+from bson import ObjectId
 
 # Some campus DNS resolvers fail IPv6/AAAA lookups, which breaks pymongo's
 # default getaddrinfo() calls for MongoDB hostnames. Force IPv4 resolution.
@@ -12,6 +15,7 @@ socket.getaddrinfo = _ipv4_getaddrinfo
 
 from motor.motor_asyncio import AsyncIOMotorClient
 from app.core.config import settings
+from app.core.security import get_password_hash
 
 logger = logging.getLogger("jobify.database")
 
@@ -21,8 +25,39 @@ db = client[settings.DATABASE_NAME]
 def get_database():
     return db
 
+async def seed_admin_user():
+    """Seed an admin user if one doesn't exist and credentials are configured."""
+    admin_email = os.getenv("ADMIN_EMAIL")
+    admin_password = os.getenv("ADMIN_PASSWORD")
+    admin_name = os.getenv("ADMIN_NAME", "System Administrator")
+    
+    if not admin_email or not admin_password:
+        logger.info("Admin seeding skipped: ADMIN_EMAIL or ADMIN_PASSWORD not configured")
+        return
+    
+    existing_admin = await db.users.find_one({"email": admin_email.lower()})
+    if existing_admin:
+        logger.info(f"Admin user already exists: {admin_email}")
+        return
+    
+    now = datetime.now(timezone.utc)
+    admin_doc = {
+        "email": admin_email.lower(),
+        "password_hash": get_password_hash(admin_password),
+        "full_name": admin_name,
+        "role": "admin",
+        "created_at": now,
+        "updated_at": now,
+        "onboarding_complete": True,
+        "email_verified": True,
+    }
+    
+    result = await db.users.insert_one(admin_doc)
+    logger.info(f"Admin user created: {admin_email} (id: {result.inserted_id})")
+
+
 async def init_db():
-    """Create indexes for MongoDB collections."""
+    """Create indexes for MongoDB collections and seed admin user."""
     try:
         # Users collection indexes
         await db.users.create_index("email", unique=True)
@@ -127,3 +162,6 @@ async def init_db():
         logger.info("MongoDB indexes verified successfully.")
     except Exception as e:
         logger.warning(f"Note on DB index creation: {e}")
+
+    # Seed admin user after indexes are created
+    await seed_admin_user()

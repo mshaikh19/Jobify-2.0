@@ -3489,6 +3489,7 @@ export default function OnboardingPage({ onComplete, user }) {
                           })
                     }
                     alt="Profile Picture"
+                    crossOrigin="anonymous"
                     onError={(e) => {
                       e.currentTarget.src = getDefaultAvatarUrl({
                         role: form.role,
@@ -3677,6 +3678,7 @@ export default function OnboardingPage({ onComplete, user }) {
                           })
                     }
                     alt="Avatar"
+                    crossOrigin="anonymous"
                     className="w-12 h-12 rounded-full object-cover border-2 border-surface-container-high bg-surface-container-low shadow-sm flex-shrink-0"
                   />
                   <div className="min-w-0">

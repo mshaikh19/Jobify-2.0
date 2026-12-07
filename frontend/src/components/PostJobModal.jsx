@@ -2546,7 +2546,7 @@ function Step6Hiring({ formData, setField, setArrayItem, removeArrayItem, errors
           
           <button
             type="button"
-            onClick={() => setFormData((prev) => ({ ...prev, interview_pipeline_stages: [...prev.interview_pipeline_stages, { name: '', type: 'technical', duration_minutes: 30 }] }))}
+            onClick={() => setField('interview_pipeline_stages', [...formData.interview_pipeline_stages, { name: '', type: 'technical', duration_minutes: 30 }])}
             className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
           >
             + Add interview stage

@@ -208,6 +208,7 @@ export default function Navbar({
               <img
                 src={getUserAvatarUrl(user)}
                 alt="Profile"
+                crossOrigin="anonymous"
                 onError={(e) => {
                   e.currentTarget.src = getUserAvatarUrl({ ...user, avatar_url: null });
                 }}
