@@ -66,24 +66,32 @@ export default function EmployerTeamPage({ user, onNavigate }) {
     return getDefaultForm();
   });
   const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(true);
+  const [fetching, setFetching] = useState(false);
   const [errors, setErrors] = useState({});
 
   const fetchMembers = async () => {
+    if (!user) return;
     try {
       setFetching(true);
       const res = await teamsAPI.getMembers();
-      setTeamMembers(res.data || []);
+      const members = (res.data || []).filter(
+        m => m.user_id !== user.id && m.id !== user.id
+      );
+      setTeamMembers(members);
     } catch (err) {
-      showError('Failed to load team members');
+      const detail = err.response?.data?.detail || err.message || String(err);
+      console.error('fetchMembers error:', detail);
+      showError(`Failed to load team members: ${detail}`);
     } finally {
       setFetching(false);
     }
   };
 
   useEffect(() => {
-    fetchMembers();
-  }, []);
+    if (user) {
+      fetchMembers();
+    }
+  }, [user]);
 
   useEffect(() => {
     localStorage.setItem('employer_team_invite_modal', inviteModalOpen.toString());
@@ -263,6 +271,7 @@ export default function EmployerTeamPage({ user, onNavigate }) {
             <img
               src={getUserAvatarUrl({ ...member, role: member.role })}
               alt={member.full_name}
+              crossOrigin="anonymous"
               onError={(e) => { e.currentTarget.src = getUserAvatarUrl({ ...member, role: member.role, avatar_url: null }); }}
               className="w-10 h-10 rounded-xl object-contain ring-2 ring-primary/10 shrink-0 bg-surface-container-low"
             />
@@ -315,15 +324,14 @@ export default function EmployerTeamPage({ user, onNavigate }) {
       </td>
       <td className="py-4 px-6 text-right">
         <div className="flex items-center justify-end gap-2">
-          {isPending ? (
-            <button
-              type="button"
-              onClick={() => handleResendInvite(member.id)}
-              className="px-3 py-1.5 rounded-full text-xs font-bold bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed shadow-xs"
-            >
-              Resend
-            </button>
-          ) : (
+          <button
+            type="button"
+            onClick={() => handleResendInvite(member.id)}
+            className="px-3 py-1.5 rounded-full text-xs font-bold bg-secondary-container hover:bg-secondary-fixed-dim text-on-secondary-fixed shadow-xs"
+          >
+            Resend Invite
+          </button>
+          {!isPending && (
             <button
               type="button"
               onClick={() => openEditMember(member)}
