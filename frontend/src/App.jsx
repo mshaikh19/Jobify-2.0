@@ -404,6 +404,47 @@ export default function App() {
 
   const savedJobIds = savedJobs.map(s => s.job_id || s.id);
 
+  const handleToggleSave = async (job) => {
+    const jobId = job.id || job.job_id;
+    const isSaved = savedJobIds.includes(jobId);
+    try {
+      if (isSaved) {
+        await savedJobsAPI.remove(jobId);
+        setSavedJobs(prev => prev.filter(s => (s.job_id || s.id) !== jobId));
+        showToast(`Removed "${job.title}" from saved jobs.`);
+      } else {
+        const res = await savedJobsAPI.save(jobId);
+        setSavedJobs(prev => [res.data || { id: jobId, job_id: jobId, ...job }, ...prev]);
+        showToast(`Saved "${job.title}"!`);
+      }
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      showToast(typeof detail === 'string' ? detail : 'Could not update saved jobs.');
+    }
+  };
+
+  const runJobSearch = async (updates = {}) => {
+    const nextCriteria = { ...searchCriteria, ...updates };
+    if (!Object.prototype.hasOwnProperty.call(updates, 'page')) nextCriteria.page = 1;
+    setSearchCriteria(nextCriteria);
+    setLoading(true);
+    try {
+      const response = await jobsAPI.search(buildJobSearchParams(nextCriteria));
+      setJobs(response.data?.items || []);
+      setSearchPagination(response.data?.pagination || EMPTY_PAGINATION);
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d?.msg || JSON.stringify(d)).join(', ')
+        : typeof detail === 'object' && detail !== null
+          ? detail.msg || JSON.stringify(detail)
+          : detail || err.message || 'Job search failed.';
+      showToast(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
@@ -492,10 +533,18 @@ export default function App() {
                 <ProtectedRoute requiredRole="job_seeker">
                   <ExploreJobsPage
                     jobs={jobs}
+                    user={user}
+                    savedJobIds={savedJobIds}
                     searchCriteria={searchCriteria}
                     setSearchCriteria={setSearchCriteria}
+                    pagination={searchPagination}
                     searchPagination={searchPagination}
+                    loading={loading}
+                    onSearch={runJobSearch}
+                    onToggleSave={handleToggleSave}
+                    onApplyJob={openApplyModal}
                     onOpenApply={openApplyModal}
+                    onNavigate={onNavigate}
                     fetchDashboardData={fetchDashboardData}
                   />
                 </ProtectedRoute>
