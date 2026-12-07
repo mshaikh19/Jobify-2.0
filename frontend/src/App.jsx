@@ -480,7 +480,7 @@ export default function App() {
       'screening_review': '/employer/screening',
       'team': '/employer/team',
       'data_retention': '/employer/data-retention',
-      'messages': '/messages',
+      'messages': currentRole === 'employer' ? '/employer/messages' : '/messages',
     };
     if (routeMap[tab]) {
       window.location.href = routeMap[tab];
@@ -615,6 +615,8 @@ export default function App() {
               element={
                 <ProtectedRoute requiredRole="job_seeker">
                   <CandidateMessagesPage
+                    currentRole={currentRole}
+                    applications={applications}
                     activeThreadId={activeThreadId}
                     setActiveThreadId={setActiveThreadId}
                     onNavigate={onNavigate}
@@ -703,6 +705,7 @@ export default function App() {
               element={
                 <ProtectedRoute requiredRole="employer">
                   <MessagesPage
+                    currentRole={currentRole}
                     applications={applications}
                     activeThreadId={activeThreadId}
                     setActiveThreadId={setActiveThreadId}
