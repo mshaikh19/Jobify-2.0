@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { uploadsAPI, applicationsAPI, jobsAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
+import CustomSelect from './CustomSelect';
 
 const formatDate = (value) => {
   if (!value) return null;
@@ -116,12 +117,14 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
     };
     if (question.type === 'single_choice') {
       return (
-        <select {...common}>
-          <option value="">Select an option</option>
-          {(question.options || []).map((option) => (
-            <option key={option} value={option}>{option}</option>
-          ))}
-        </select>
+        <CustomSelect
+          value={value}
+          onChange={(next) => setAnswers((prev) => ({ ...prev, [question.id]: next }))}
+          options={(question.options || []).map((option) => ({ value: option, label: option }))}
+          placeholder="Select an option"
+          bordered
+          error={Boolean(answerErrors[question.id])}
+        />
       );
     }
     if (question.type === 'yes_no') {

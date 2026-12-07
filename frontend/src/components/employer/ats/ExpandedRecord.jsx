@@ -8,6 +8,7 @@ import StatusHistory from './StatusHistory';
 import RecruiterNote from './RecruiterNote';
 import EvaluationForm from './EvaluationForm';
 import InterviewForm from './InterviewForm';
+import CustomSelect from '../../CustomSelect';
 
 export default function ExpandedRecord({
   app,
@@ -46,13 +47,15 @@ export default function ExpandedRecord({
         >
           Review & Notes
         </button>
-        <select
+        <CustomSelect
           value={app.status}
-          onChange={(e) => handleStageMove(app.id, e.target.value)}
-          className="px-2 py-1 rounded-md bg-surface-container-low border border-surface-container-high text-[10px] font-bold text-primary"
-        >
-          {stages.map(s => <option key={s.key} value={s.key}>{s.name}</option>)}
-        </select>
+          onChange={(next) => handleStageMove(app.id, next)}
+          options={stages.map(s => ({ value: s.key, label: s.name }))}
+          placeholder="Stage"
+          bordered
+          dense
+          className="w-40"
+        />
       </div>
 
       <ScreeningAnswers

@@ -6,11 +6,43 @@ Jobify 2.0 is a full-stack recruitment workspace built with **React 19**, **Fast
 
 ## Live Demo
 
-| Surface | URL |
-| --- | --- |
-| Web App (Vercel) | https://jobify-2-0.vercel.app |
-| API Health (Render) | https://jobify-2-0.onrender.com/health |
-| Interactive API Docs (Swagger) | https://jobify-2-0.onrender.com/docs |
+| Surface                        | URL                                    |
+| ------------------------------ | -------------------------------------- |
+| Web App (Vercel)               | https://jobify-2-0.vercel.app          |
+| API Health (Render)            | https://jobify-2-0.onrender.com/health |
+| Interactive API Docs (Swagger) | https://jobify-2-0.onrender.com/docs   |
+
+### Live Demo Walkthrough: Candidate (Job Seeker) Workflow (Login → Logout)
+
+1. **Sign In / Register:** Open https://jobify-2-0.vercel.app, click **Sign In** (or **Create Account**), select the **Candidate** role, and sign in with email/password or **Continue with Google**.
+2. **Complete Profile & Opt Into Discovery:** Open the **Candidate Dashboard**, review/update your skills, headline, and experience, and toggle **Discoverable to Recruiters** on (off by default) so recruiters can find you in semantic talent search.
+3. **Add Verified Portfolio Evidence:** On the **Candidate Dashboard**, under **Verified Skills & Portfolio Evidence**, add a GitHub/portfolio URL with explicit metadata-check consent (kept separate from your semantic match score).
+4. **Search & Explore Requisitions:** From the **Landing** hero or **Explore Jobs** tab, filter published requisitions by keyword, location, category, seniority, or work arrangement.
+5. **View Semantic Recommendations ("For You"):** Click **For You** on **Explore Jobs** to rank active requisitions against your profile—inspect the match score, matched skills, transferable skills, and uncertainty note, and submit **Relevant / Not relevant** feedback.
+6. **Apply with Screening Answers:** Click **Apply** on a requisition, attach your resume/cover letter, answer any required or single-choice **Screening Questions**, and submit.
+7. **Track Pipeline Stage & Respond to Interviews:** Open **My Applications** to view your current **Pipeline Stage**, **Next Step**, **Shared Feedback** (candidate-safe), and respond to any **Interview** invitations (accept, decline, or send availability slots)—or **Withdraw** (retained for 365 days).
+8. **Message & Notifications:** Open **Messages** to chat in real time with recruiters and check the notification feed for stage/interview updates.
+9. **Sign Out:** Click **Sign Out** in the top navigation bar to clear your session and return to the landing page.
+
+### Live Demo Walkthrough: Employer (Recruiter) Workflow (Login → Logout)
+
+1. **Sign In / Register:** Open https://jobify-2-0.vercel.app, click **Sign In** (or **Create Account**), select the **Employer** role, and sign in with email/password or **Continue with Google**.
+2. **Create a Structured Requisition:** Open **Employer Jobs** → **Post Job** (or start from a **Requisition Template**), fill in title, description, `must_have_skills`, `nice_to_have_skills`, `seniority`, `work_arrangement`, **Screening Questions**, **Interview Stages**, compensation, and application deadline, then publish (`draft → published`).
+3. **Search Talent Pool (Semantic Matching):** Open **Talent Pool**, select a published requisition, and filter opted-in candidates by semantic query, location, seniority, and work arrangement—inspect match scores, source-linked evidence, transferable skills, and uncertainty notes, and submit **Relevant / Not relevant** feedback.
+4. **Manage ATS Pipeline & Collaborate:** Open **ATS Pipeline** to view candidates across configured stages (with SLA indicators), drag-and-drop candidates between stages (concurrency-safe), and click a card to:
+   - Submit an independent **Scorecard** (competency ratings, written evidence, recommendation).
+   - Add **Internal** (team-only) or **Candidate Visible** notes.
+   - Create/complete **Tasks** and inspect the immutable **Audit History**.
+5. **Schedule Interviews & Message Candidates:** Propose or schedule **Interviews** on an application and use **Messages** for real-time candidate communication.
+6. **Sign Out:** Click **Sign Out** in the top navigation bar to end the recruiter session.
+
+### Live Demo Walkthrough: Admin Workflow (Login → Logout)
+
+1. **Sign In:** Open https://jobify-2-0.vercel.app (or Swagger UI at https://jobify-2-0.onrender.com/docs) and sign in with an **Admin** account (`role: admin`).
+2. **Platform Overview & User Management:** View platform-wide user/requisition counts, inspect or manage user accounts, and verify role-based access boundaries across endpoints.
+3. **Retention & Compliance Purge:** Trigger `POST /api/v1/admin/applications/purge-withdrawn` to permanently delete only withdrawn **Application Records** whose 365-day **Retention Window** (`retention_until`) has expired.
+4. **Operational Health & Monitoring:** Check `GET /health`, `GET /db-check`, and `GET /api/v1/talent/health` to monitor MongoDB connectivity, FastEmbed model load status, cache hit rate, latency, error rate, and vector index configuration.
+5. **Sign Out:** Click **Sign Out** in the top navigation bar to end the admin session.
 
 ---
 
@@ -34,28 +66,33 @@ flowchart LR
 ## Core Capabilities
 
 ### 1. Authentication, Profiles & Role-Scoped Visibility
+
 - Email/password JWT authentication plus **Google Identity Services** sign-in (`POST /api/v1/auth/google`) verified against Google's JWKS.
 - Role-based access control (`job_seeker`, `employer`, `admin`) enforced in every API endpoint.
 - Separate candidate and recruiter projections ensure candidates never see private `recruiter_notes`, internal history notes, or reviewer deliberations.
 
 ### 2. Structured Job Requisitions & Lifecycle
+
 - Requisitions carry `must_have_skills`, `nice_to_have_skills`, `seniority`, `work_arrangement`, `min_experience_years`, `max_experience_years`, `screening_questions`, `interview_stages`, `hiring_team`, and `application_deadline`.
 - Validated lifecycle transitions (`draft → published → paused → closed`) with status history.
 - Built-in and employer-saved requisition templates plus one-click draft cloning.
 
 ### 3. Semantic Talent Matching & Decision Support
+
 - **Bidirectional matching:** candidate-to-job recommendations (`GET /api/v1/talent/recommended-jobs`) and opt-in recruiter-to-candidate ranking (`GET /api/v1/talent/match/{job_id}`).
 - **Local embeddings + monitored fallback:** uses `BAAI/bge-small-en-v1.5` via FastEmbed with SHA-256 source-text fingerprinting, model-version cache invalidation, optional MongoDB `$vectorSearch` indexing, and automatic deterministic lexical fallback when embeddings are unavailable.
 - **Explainability & fairness:** surfaces matched skills, transferable skills, source-linked profile evidence, and uncertainty notes. Protected attributes are excluded from ranking text (0.0 subgroup disparity verified in tests), and scores are explicitly presented as human decision support.
 - **Observability & feedback:** `GET /api/v1/talent/health` exposes latency, model load, cache hit rate, and error metrics; `POST /api/v1/talent/feedback` records relevance feedback.
 
 ### 4. Hiring Team Collaboration & Configurable ATS Pipeline
+
 - **Configurable stages:** per-requisition pipeline stages (`GET/PUT /api/v1/pipeline/jobs/{job_id}/stages`) with ordering, terminal states, and SLA hours.
 - **Team & reviewer assignments:** assign `recruiter`, `hiring_manager`, and `interviewer` roles per requisition.
 - **Independent scorecards & append-only notes:** multiple reviewers submit structured competency ratings and written evidence without overwriting each other; notes distinguish `internal` team deliberations from `candidate_visible` feedback.
 - **Concurrency-safe transitions & audit trail:** optimistic locking (`expected_version` returning `409 Conflict` on stale updates), append-only `pipeline_audit_events`, task/interview-plan tracking, and candidate-safe notifications.
 
 ### 5. Verified Skills, Portfolio Evidence & Micro-Tasks
+
 - **Candidate-controlled portfolio links:** SSRF-safe URL validation, GitHub slug extraction, explicit external-access consent, and candidate deletion of outdated evidence.
 - **Isolated micro-task challenges:** timed coding/SQL templates with evaluation rubrics, accessibility accommodations, and explicit candidate disclosure consent. Submitted code is **never executed on the API host** (`host_execution: false`, `network_isolated: true`).
 - **Signal separation:** verified skill evidence is stored separately from semantic match scores with an explicit disclosure.
@@ -140,20 +177,20 @@ npm --prefix frontend run lint
 
 ## SOLID Principles in Jobify 2.0
 
-| Principle | One-line summary | Where used in our app | File |
-| --- | --- | --- | --- |
-| **S — Single Responsibility** | One class/module, one reason to change | Pure matching/scoring logic is separated from HTTP routing and MongoDB persistence | `backend/app/services/talent_matching.py` |
-| **O — Open/Closed** | Open for extension, closed for modification | Append-only `Scorecard`, `ApplicationNote`, `PipelineTask`, and `AuditEvent` records extend collaboration without mutating core application fields | `backend/app/api/v1/pipeline.py` |
-| **L — Liskov Substitution** | A subclass must be usable as its base class | `TalentMatchResponse` extends `TalentCandidateResponse` and `JobMatchResponse` extends `JobResponse` without breaking base response contracts | `backend/app/schemas/user.py`, `backend/app/schemas/job.py` |
-| **I — Interface Segregation** | Many small interfaces beat one large one | Role-scoped projections (`ApplicationResponse` for Candidates vs. `RecruiterApplicationResponse` for Recruiters) expose only what each role needs | `backend/app/schemas/application.py`, `backend/app/services/application_workflow.py` |
-| **D — Dependency Inversion** | Both sides depend on an abstraction | `SemanticTalentMatchingService` accepts an injectable `embedder` callable and `evaluate_in_sandbox` abstracts code execution behind `JOBIFY_SANDBOX_URL` | `backend/app/services/talent_matching.py`, `backend/app/services/sandbox_runner.py` |
+| Principle                     | One-line summary                            | Where used in our app                                                                                                                                    | File                                                                                 |
+| ----------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **S — Single Responsibility** | One class/module, one reason to change      | Pure matching/scoring logic is separated from HTTP routing and MongoDB persistence                                                                       | `backend/app/services/talent_matching.py`                                            |
+| **O — Open/Closed**           | Open for extension, closed for modification | Append-only `Scorecard`, `ApplicationNote`, `PipelineTask`, and `AuditEvent` records extend collaboration without mutating core application fields       | `backend/app/api/v1/pipeline.py`                                                     |
+| **L — Liskov Substitution**   | A subclass must be usable as its base class | `TalentMatchResponse` extends `TalentCandidateResponse` and `JobMatchResponse` extends `JobResponse` without breaking base response contracts            | `backend/app/schemas/user.py`, `backend/app/schemas/job.py`                          |
+| **I — Interface Segregation** | Many small interfaces beat one large one    | Role-scoped projections (`ApplicationResponse` for Candidates vs. `RecruiterApplicationResponse` for Recruiters) expose only what each role needs        | `backend/app/schemas/application.py`, `backend/app/services/application_workflow.py` |
+| **D — Dependency Inversion**  | Both sides depend on an abstraction         | `SemanticTalentMatchingService` accepts an injectable `embedder` callable and `evaluate_in_sandbox` abstracts code execution behind `JOBIFY_SANDBOX_URL` | `backend/app/services/talent_matching.py`, `backend/app/services/sandbox_runner.py`  |
 
 ### Cohesion & Coupling Principles
 
-| Principle | One-line summary | Where used in our app | File |
-| --- | --- | --- | --- |
-| **High Cohesion** | Related responsibilities live together in one focused module | Domain logic is grouped by responsibility: matching/scoring, IR evaluation, sandbox boundary, and application workflow projections each live in their own focused service | `backend/app/services/talent_matching.py`, `backend/app/services/matching_eval.py`, `backend/app/services/sandbox_runner.py`, `backend/app/services/application_workflow.py` |
-| **Low Coupling** | Modules interact through narrow contracts without depending on internals | Pure services have zero FastAPI or Motor/MongoDB imports; frontend pages talk to the backend only through a single Axios API layer (`api.js`) and shared search contract (`jobSearch.js`) | `frontend/src/services/api.js`, `frontend/src/utils/jobSearch.js`, `backend/app/core/database.py` |
+| Principle         | One-line summary                                                         | Where used in our app                                                                                                                                                                     | File                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **High Cohesion** | Related responsibilities live together in one focused module             | Domain logic is grouped by responsibility: matching/scoring, IR evaluation, sandbox boundary, and application workflow projections each live in their own focused service                 | `backend/app/services/talent_matching.py`, `backend/app/services/matching_eval.py`, `backend/app/services/sandbox_runner.py`, `backend/app/services/application_workflow.py` |
+| **Low Coupling**  | Modules interact through narrow contracts without depending on internals | Pure services have zero FastAPI or Motor/MongoDB imports; frontend pages talk to the backend only through a single Axios API layer (`api.js`) and shared search contract (`jobSearch.js`) | `frontend/src/services/api.js`, `frontend/src/utils/jobSearch.js`, `backend/app/core/database.py`                                                                            |
 
 ---
 

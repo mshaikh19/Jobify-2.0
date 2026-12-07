@@ -807,12 +807,28 @@ async def get_screening_history(application_id: str) -> List[Dict[str, Any]]:
 
 
 async def get_review_queue(
+    current_user: dict,
     status: Optional[str] = None,
     limit: int = 20,
     offset: int = 0,
 ) -> List[Dict[str, Any]]:
-    """Get a queue of screening reports needing recruiter review."""
-    query = {"status": ScreeningReportStatus.COMPLETED.value}
+    """Get a queue of screening reports needing recruiter review for the current employer."""
+    # Get jobs owned by this employer
+    employer_id = current_user.get("id")
+    jobs_cursor = db.jobs.find({"employer_id": employer_id})
+    job_ids = [str(job["_id"]) async for job in jobs_cursor]
+    
+    if not job_ids:
+        return []
+    
+    # Get applications for these jobs
+    apps_cursor = db.applications.find({"job_id": {"$in": job_ids}})
+    app_ids = [str(app["_id"]) async for app in apps_cursor]
+    
+    if not app_ids:
+        return []
+    
+    query = {"status": ScreeningReportStatus.COMPLETED.value, "application_id": {"$in": app_ids}}
     if status:
         query["status"] = status
     

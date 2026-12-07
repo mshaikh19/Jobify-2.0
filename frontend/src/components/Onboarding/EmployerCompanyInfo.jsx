@@ -1,25 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import React from "react";
 import CustomSelect from "../CustomSelect";
+import LocationAutocomplete from "../LocationAutocomplete";
 
 export default function EmployerCompanyInfo({ form, setForm, errors }) {
   const e = errors || {};
-  const [hqQuery, setHqQuery] = useState(form.headquarters || "");
-  const [hqOpts, setHqOpts] = useState([]);
-  const debounce = useRef(null);
-  useEffect(() => {
-    if (!hqQuery || hqQuery.trim().length < 2) { setHqOpts([]); return; }
-    if (debounce.current) clearTimeout(debounce.current);
-    debounce.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(hqQuery.trim())}&format=json&limit=15&addressdetails=1`);
-        const data = await res.json();
-        const names = Array.isArray(data) ? data.map((it) => it?.display_name).filter(Boolean) : [];
-        setHqOpts([...new Set(names)]);
-      } catch {
-        setHqOpts([]);
-      }
-    }, 300);
-  }, [hqQuery]);
   const cls = (has) => `w-full px-3.5 py-2.5 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none ${has ? "border-rose-500 bg-rose-50/50" : "border-surface-container-high"}`;
   const msg = (t) => t ? <p className="mt-1 text-[10px] text-rose-600 font-bold">{t}</p> : null;
   return (
@@ -96,16 +80,14 @@ export default function EmployerCompanyInfo({ form, setForm, errors }) {
         </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="relative">
+        <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">Headquarters *</label>
-          <input type="text" value={hqQuery} onChange={(ev) => { setHqQuery(ev.target.value); setForm({ ...form, headquarters: ev.target.value }); }} placeholder="Type any city worldwide" className={cls(e.headquarters)} />
-          {hqOpts.length > 0 && (
-            <ul className="absolute z-10 w-full mt-1 bg-white border border-surface-container-high rounded-xl shadow-md max-h-48 overflow-y-auto">
-              {hqOpts.map((c) => (
-                <li key={c} onClick={() => { setHqQuery(c); setForm({ ...form, headquarters: c }); setHqOpts([]); }} className="px-3.5 py-2 text-sm cursor-pointer hover:bg-surface-container-low">{c}</li>
-              ))}
-            </ul>
-          )}
+          <LocationAutocomplete
+            value={form.headquarters || ""}
+            onChange={(v) => setForm({ ...form, headquarters: v })}
+            placeholder="Type any city worldwide"
+            error={!!e.headquarters}
+          />
           {msg(e.headquarters)}
         </div>
         <div>

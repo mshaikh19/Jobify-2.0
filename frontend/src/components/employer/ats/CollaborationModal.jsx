@@ -1,4 +1,5 @@
 import React from 'react';
+import CustomSelect from '../../CustomSelect';
 
 export default function CollaborationModal({
   activeApp,
@@ -73,24 +74,28 @@ export default function CollaborationModal({
                       placeholder="Competency"
                       className="px-2.5 py-1.5 rounded-lg text-xs bg-surface-container-lowest border border-surface-container-high"
                     />
-                    <select
+                    <CustomSelect
                       value={scRating}
-                      onChange={(e) => setScRating(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs bg-surface-container-lowest border border-surface-container-high"
-                    >
-                      {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>Rating: {n}/5</option>)}
-                    </select>
-                    <select
+                      onChange={(next) => setScRating(next)}
+                      options={[1, 2, 3, 4, 5].map(n => ({ value: n, label: `Rating: ${n}/5` }))}
+                      placeholder="Rating"
+                      bordered
+                      dense
+                    />
+                    <CustomSelect
                       value={scRec}
-                      onChange={(e) => setScRec(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs bg-surface-container-lowest border border-surface-container-high"
-                    >
-                      <option value="strong_yes">Strong Yes</option>
-                      <option value="yes">Yes</option>
-                      <option value="neutral">Neutral</option>
-                      <option value="no">No</option>
-                      <option value="strong_no">Strong No</option>
-                    </select>
+                      onChange={(next) => setScRec(next)}
+                      options={[
+                        { value: 'strong_yes', label: 'Strong Yes' },
+                        { value: 'yes', label: 'Yes' },
+                        { value: 'neutral', label: 'Neutral' },
+                        { value: 'no', label: 'No' },
+                        { value: 'strong_no', label: 'Strong No' },
+                      ]}
+                      placeholder="Recommendation"
+                      bordered
+                      dense
+                    />
                   </div>
                   <input
                     type="text"
@@ -139,14 +144,18 @@ export default function CollaborationModal({
                     required
                   />
                   <div className="flex items-center justify-between">
-                    <select
+                    <CustomSelect
                       value={noteVisibility}
-                      onChange={(e) => setNoteVisibility(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs bg-surface-container-lowest border border-surface-container-high"
-                    >
-                      <option value="internal">Internal Team Only</option>
-                      <option value="candidate_visible">Candidate Visible</option>
-                    </select>
+                      onChange={(next) => setNoteVisibility(next)}
+                      options={[
+                        { value: 'internal', label: 'Internal Team Only' },
+                        { value: 'candidate_visible', label: 'Candidate Visible' },
+                      ]}
+                      placeholder="Visibility"
+                      bordered
+                      dense
+                      className="w-52"
+                    />
                     <button type="submit" className="px-4 py-1.5 rounded-full bg-primary text-on-primary text-xs font-bold">
                       Add Note
                     </button>

@@ -6,6 +6,7 @@ pipeline, and the metadata that makes compensation / location claims
 verifiable on the candidate-facing pages.
 """
 
+import re
 from datetime import datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
@@ -118,18 +119,47 @@ class StatusHistoryEntry(BaseModel):
     note: Optional[str] = Field(None, max_length=300)
 
 
+def _match_enum_alias(enum_cls: type, value: object) -> Optional[Enum]:
+    """Resolve legacy lowercase / hyphenated spellings to the display label.
+
+    Older clients and pre-section-B records stored "onsite", "mid" and friends,
+    while the requisition form (and the UI) use "On-site" / "Mid level".
+    """
+    if not isinstance(value, str):
+        return None
+    token = re.sub(r"[^a-z0-9]", "", value.strip().lower())
+    if not token:
+        return None
+    for member in enum_cls:
+        names = {
+            member.name.lower(),
+            re.sub(r"[^a-z0-9]", "", member.value.lower()),
+        }
+        if token in names:
+            return member
+    return None
+
+
 class WorkArrangement(str, Enum):
-    REMOTE = "remote"
-    HYBRID = "hybrid"
-    ONSITE = "onsite"
+    REMOTE = "Remote"
+    HYBRID = "Hybrid"
+    ONSITE = "On-site"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Optional["WorkArrangement"]:
+        return _match_enum_alias(cls, value)
 
 
 class SeniorityLevel(str, Enum):
-    JUNIOR = "junior"
-    MID = "mid"
-    SENIOR = "senior"
-    LEAD = "lead"
-    EXECUTIVE = "executive"
+    JUNIOR = "Junior"
+    MID = "Mid level"
+    SENIOR = "Senior"
+    LEAD = "Lead"
+    EXECUTIVE = "Executive"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Optional["SeniorityLevel"]:
+        return _match_enum_alias(cls, value)
 
 
 class JobCreate(BaseModel):

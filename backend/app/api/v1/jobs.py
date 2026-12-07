@@ -83,6 +83,27 @@ def _normalize_status(value: Any) -> str:
     return str(value or JobStatus.PUBLISHED.value)
 
 
+def _enum_display(enum_cls: Any, value: Any, default: Enum) -> str:
+    """Return the canonical display label for a stored enum value."""
+    if value is None or not str(value).strip():
+        return default.value
+    try:
+        return enum_cls(value).value
+    except (TypeError, ValueError):
+        return default.value
+
+
+def _enum_query_values(values: List[Enum]) -> List[str]:
+    """Match both display labels and legacy lowercase/hyphen-free spellings."""
+    matches: set[str] = set()
+    for item in values:
+        matches.add(item.value)
+        matches.add(item.value.lower())
+        matches.add(item.name.lower())
+        matches.add(re.sub(r"[^a-z0-9]", "", item.value.lower()))
+    return sorted(matches)
+
+
 def _escape_regex(value: str, max_length: int = 100) -> List[str]:
     """Split user input into bounded, escaped tokens for safe Mongo regexes."""
     tokens = [token for token in re.split(r"\s+", value.strip()) if token][:8]
@@ -128,11 +149,11 @@ def _serialize_job(doc: dict, employer: Optional[dict] = None) -> dict:
     job["id"] = str(job.pop("_id", job.get("id", "")))
 
     job["job_type"] = _normalize_status(job.get("job_type") or JobType.FULL_TIME.value)
-    job["work_arrangement"] = _normalize_status(
-        job.get("work_arrangement") or WorkArrangement.ONSITE.value
+    job["work_arrangement"] = _enum_display(
+        WorkArrangement, job.get("work_arrangement"), WorkArrangement.ONSITE
     )
-    job["seniority"] = _normalize_status(
-        job.get("seniority") or SeniorityLevel.MID.value
+    job["seniority"] = _enum_display(
+        SeniorityLevel, job.get("seniority"), SeniorityLevel.MID
     )
     status_value = _normalize_status(job.get("status"))
     job["status"] = (
@@ -301,17 +322,17 @@ async def save_requisition_template(
     job = await _owned_job(template_in.source_job_id, current_user)
     now = datetime.now(timezone.utc)
     doc = {
-        "id": ObjectId().hex,
+        "id": str(ObjectId()),
         "name": template_in.name.strip(),
         "description": template_in.description or "",
         "default_title": job.get("title", "Open Role"),
         "category": job.get("category") or "General",
         "job_type": _normalize_status(job.get("job_type") or JobType.FULL_TIME.value),
-        "work_arrangement": _normalize_status(
-            job.get("work_arrangement") or WorkArrangement.ONSITE.value
+        "work_arrangement": _enum_display(
+            WorkArrangement, job.get("work_arrangement"), WorkArrangement.ONSITE
         ),
-        "seniority": _normalize_status(
-            job.get("seniority") or SeniorityLevel.MID.value
+        "seniority": _enum_display(
+            SeniorityLevel, job.get("seniority"), SeniorityLevel.MID
         ),
         "min_experience_years": job.get("min_experience_years"),
         "max_experience_years": job.get("max_experience_years"),
@@ -451,9 +472,9 @@ async def list_jobs(
     if category:
         query["category"] = {"$in": clean_string_list(category)}
     if work_arrangement:
-        query["work_arrangement"] = {"$in": [item.value for item in work_arrangement]}
+        query["work_arrangement"] = {"$in": _enum_query_values(work_arrangement)}
     if seniority:
-        query["seniority"] = {"$in": [item.value for item in seniority]}
+        query["seniority"] = {"$in": _enum_query_values(seniority)}
     if skills:
         values = clean_string_list(skills)
         require_any(

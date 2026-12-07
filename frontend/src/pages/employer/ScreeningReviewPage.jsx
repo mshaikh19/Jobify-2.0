@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useToast } from '../../context/ToastContext';
 import { screeningAPI } from '../../services/api';
 import ScreeningReportCard from '../../components/ScreeningReportCard';
+import CustomSelect from '../../components/CustomSelect';
 
 export default function ScreeningReviewPage({ onNavigate }) {
   const { showSuccess, showError } = useToast();
@@ -187,16 +188,18 @@ export default function ScreeningReviewPage({ onNavigate }) {
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1">
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Filter by Status</label>
-            <select
+            <CustomSelect
               value={filters.status}
-              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-              className="w-full px-3.5 py-2 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none border-surface-container-high bg-surface-container-lowest"
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending Review</option>
-              <option value="completed">Completed</option>
-              <option value="failed">Failed</option>
-            </select>
+              onChange={(next) => setFilters({ ...filters, status: next })}
+              options={[
+                { value: 'all', label: 'All Statuses' },
+                { value: 'pending', label: 'Pending Review' },
+                { value: 'completed', label: 'Completed' },
+                { value: 'failed', label: 'Failed' },
+              ]}
+              placeholder="All Statuses"
+              bordered
+            />
           </div>
           <div className="flex gap-4">
             <div className="flex-1">
