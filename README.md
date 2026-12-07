@@ -134,9 +134,18 @@ ACCESS_TOKEN_EXPIRE_MINUTES=1440
 ENVIRONMENT=development
 GOOGLE_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
 FRONTEND_URL=http://localhost:5173
+
+# Team invitation email (optional; leave empty to skip sending)
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=your-smtp-user
+SMTP_PASS=your-smtp-pass
+SMTP_FROM=no-reply@yourdomain.com
+SMTP_FROM_NAME=Jobify
+SMTP_USE_TLS=true
 ```
 
-> **Note:** In production (`ENVIRONMENT=production`), `SECRET_KEY` must be set to a secure non-default value. Google sign-in is optional (`GOOGLE_CLIENT_ID` empty disables it).
+> **Note:** In production (`ENVIRONMENT=production`), `SECRET_KEY` must be set to a secure non-default value. Google sign-in is optional (`GOOGLE_CLIENT_ID` empty disables it). SMTP is also optional: when `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, or `SMTP_FROM` is empty, invitations are still created but no email is sent.
 
 - **Web App:** `http://localhost:5173`
 - **API:** `http://127.0.0.1:8000`
