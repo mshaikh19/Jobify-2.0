@@ -288,14 +288,15 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
                   <div>
                     <div className="flex items-start justify-between gap-3 mb-3">
                       <div className="flex items-center gap-3.5">
-                         <img
-                          src={getUserAvatarUrl({ ...cand, role: cand.role || "job_seeker" })}
-                          alt={cand.full_name || cand.name}
-                          onError={(e) => {
-                            e.currentTarget.src = getUserAvatarUrl({ ...cand, role: cand.role || "job_seeker", avatar_url: null });
-                          }}
-                          className="w-12 h-12 rounded-xl object-contain ring-2 ring-primary/10 shrink-0 bg-surface-container-low"
-                        />
+                       <img
+                        src={getUserAvatarUrl({ ...cand, role: cand.role || "job_seeker" })}
+                        alt={cand.full_name || cand.name}
+                        crossOrigin="anonymous"
+                        onError={(e) => {
+                          e.currentTarget.src = getUserAvatarUrl({ ...cand, role: cand.role || "job_seeker", avatar_url: null });
+                        }}
+                        className="w-12 h-12 rounded-xl object-contain ring-2 ring-primary/10 shrink-0 bg-surface-container-low"
+                      />
                         <div>
                           <h3 className="font-headline-sm text-base font-bold text-primary">{cand.full_name || cand.name}</h3>
                           <p className="text-xs text-on-surface-variant font-medium">{cand.title || cand.role || 'Job Seeker'}</p>

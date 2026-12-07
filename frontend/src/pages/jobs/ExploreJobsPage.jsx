@@ -258,8 +258,9 @@ export default function ExploreJobsPage({
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="flex items-start gap-4">
                     <img
-                      src={job.logo || `https://api.dicebear.com/7.x/jdentification/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`}
+                      src={job.logo || `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`}
                       alt={job.company_name}
+                      crossOrigin="anonymous"
                       onError={(e) => {
                         e.currentTarget.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(job.company_name || job.title)}&radius=50&backgroundColor=b6e3f4,c0aede,d1d4e9`;
                       }}

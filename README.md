@@ -135,6 +135,11 @@ ENVIRONMENT=development
 GOOGLE_CLIENT_ID=your-google-oauth-client-id.apps.googleusercontent.com
 FRONTEND_URL=http://localhost:5173
 
+# Admin seeding (optional; creates admin user on first startup if configured)
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=securepassword123
+ADMIN_NAME=System Administrator
+
 # Team invitation email (optional; leave empty to skip sending)
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587

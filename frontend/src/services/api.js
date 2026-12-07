@@ -216,12 +216,48 @@ export const aiAPI = {
 };
 
 export const adminAPI = {
+  // Platform overview
+  getSystemStats: () => api.get('/api/v1/admin/stats'),
+  getUsers: (params = {}) => api.get('/api/v1/admin/users', { params }),
+  deleteUser: (userId) => api.delete(`/api/v1/admin/users/${userId}`),
+
+  // Audit trail
+  getAuditEvents: (params = {}) => api.get('/api/v1/admin/audit', { params }),
+  getAuditEvent: (eventId) => api.get(`/api/v1/admin/audit/${eventId}`),
+  getResourceAudit: (resourceType, resourceId, params = {}) =>
+    api.get(`/api/v1/admin/audit/resource/${resourceType}/${resourceId}`, { params }),
+  getActorActivity: (actorId, params = {}) =>
+    api.get(`/api/v1/admin/audit/actor/${actorId}`, { params }),
+  exportAudit: (filters = {}, format = 'csv') =>
+    api.post('/api/v1/admin/audit/export', filters, {
+      params: { format },
+      responseType: 'blob',
+    }),
+
+  // Operations and health
+  getSystemHealth: () => api.get('/api/v1/admin/health/system'),
+  getDatabaseHealth: () => api.get('/api/v1/admin/health/database'),
+  getModelHealth: () => api.get('/api/v1/admin/health/models'),
+  getFailedDocuments: () => api.get('/api/v1/admin/documents/failed'),
+  retryFailedDocuments: (documentIds = null) =>
+    api.post('/api/v1/admin/documents/retry', documentIds),
+  getNotificationFailures: () => api.get('/api/v1/admin/notifications/failed'),
+  retryNotifications: () => api.post('/api/v1/admin/notifications/retry'),
+  rebuildIndexes: () => api.post('/api/v1/admin/indexes/rebuild'),
+
+  // Abuse reports
+  getAbuseReports: (params = {}) => api.get('/api/v1/admin/abuse-reports', { params }),
+  getAbuseReport: (reportId) => api.get(`/api/v1/admin/abuse-reports/${reportId}`),
+  getAbuseReportStats: () => api.get('/api/v1/admin/abuse-reports/stats'),
+  updateAbuseReport: (reportId, data) =>
+    api.patch(`/api/v1/admin/abuse-reports/${reportId}`, data),
+
+  // Retention and cleanup
   getExpiredWithdrawals: () => api.get('/api/v1/admin/applications/expired-withdrawals'),
   purgeExpiredWithdrawals: () => api.post('/api/v1/admin/applications/purge-withdrawn'),
   getExpiredScreeningReports: () => api.get('/api/v1/admin/screening-reports/expired'),
   purgeExpiredScreeningReports: () => api.post('/api/v1/admin/screening-reports/purge-expired'),
   getScreeningReportStats: () => api.get('/api/v1/admin/screening-reports/stats'),
-  getSystemStats: () => api.get('/api/v1/admin/stats'),
 };
 
 export const screeningAPI = {
