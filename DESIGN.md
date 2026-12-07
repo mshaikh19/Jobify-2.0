@@ -1,0 +1,57 @@
+# Design — Jobify 2.0
+
+All domain terms in this document follow [`UBIQUITOUS_LANGUAGE.md`](UBIQUITOUS_LANGUAGE.md).
+
+---
+
+## 1. Five Rules the Product Enforces
+
+1. **A Candidate can only see and apply to a `published` Requisition whose deadline has not passed.** Draft, paused, closed, and expired requisitions are rejected server-side before an Application Record is created.
+2. **An Evaluation is split into Shared Feedback for the Candidate and private deliberation for the Recruiter.** A Candidate never receives reviewer identities, `decision`, `notes_internal`, or legacy `recruiter_notes`.
+3. **A Withdrawal retains the Application Record for the 365-day Retention Window instead of deleting it.** Only an admin purge after `retention_until` may delete the record, and a Recruiter cannot transition an Application into `withdrawn`.
+4. **Pipeline Stage transitions are validated and concurrency-safe.** An Application can only move to a configured stage, and stale updates (`expected_version` mismatch) are rejected with `409 Conflict` rather than silently overwriting another Reviewer's work.
+5. **Submitted Micro-Task code never executes on the API host, and Portfolio Evidence stays separate from Semantic Match scores.** Candidate Portfolio Evidence blocks private/loopback URLs, requires explicit consent, and is never mixed into the Semantic Match ranking score.
+
+---
+
+## 2. Three Design Decisions
+
+### Decision 1: Role-Scoped Projections Instead of Separate Collections
+
+- **Principle applied:** Single Responsibility Principle (SRP) & Interface Segregation — one canonical `Application Record` is stored, while Candidate and Recruiter endpoints expose distinct projections (`ApplicationResponse` vs. `RecruiterApplicationResponse`).
+- **Lives at:** `backend/app/services/application_workflow.py:340-395` and `backend/app/schemas/application.py:218-230`
+- **Before & why changed:** Previously, a single `ApplicationResponse` schema returned `recruiter_notes` and raw status fields directly from MongoDB, risking leakage of internal notes to Candidates. Splitting `candidate_view()` and `recruiter_view()` guarantees role-scoped visibility in one place.
+
+### Decision 2: Optimistic Concurrency & Append-Only Collaboration Records
+
+- **Principle applied:** Open/Closed Principle (OCP) & Data Integrity — **Scorecard**, **ApplicationNote**, **PipelineTask**, and **Audit Event** are append-only collections rather than mutating a single `recruiter_notes` string on the Application Record.
+- **Lives at:** `backend/app/api/v1/pipeline.py:165-225` and `backend/app/api/v1/pipeline.py:242-310`
+- **Before & why changed:** Previously, `PATCH /applications/{id}/status` overwrote a single `recruiter_notes` field and had no version check, so two Reviewers could silently overwrite each other's notes and stage changes. Adding `expected_version` (`409 Conflict`) and append-only records preserves every Reviewer's input and audit history.
+
+### Decision 3: Lazy Model Loading with Monitored Deterministic Fallback
+
+- **Principle applied:** Dependency Inversion / Clean Boundary — `SemanticTalentMatchingService` accepts an injectable `embedder` and delegates scoring to pure-Python functions, with `rank_candidates_lexical_fallback` when the local FastEmbed model is unavailable.
+- **Lives at:** `backend/app/services/talent_matching.py:118-146` and `backend/app/api/v1/talent.py:290-335`
+- **Before & why changed:** Previously, if FastEmbed failed to download or initialize, the `/talent` endpoints raised `503 Service Unavailable` and broke the UI. Wrapping model failure with a monitored `lexical_fallback` mode keeps search available while surfacing an explicit `uncertainty_note` to the user.
+
+---
+
+## 3. System Boundary
+
+- **Where core logic stops and the outside world begins:**
+  1. **Isolated Sandbox & External AI Boundary** (`backend/app/services/sandbox_runner.py:15-58` and `backend/app/services/ai_screening.py:10-75`): Core matching, workflow, and rubric logic never directly executes untrusted Candidate code or hardcodes LLM HTTP calls. `evaluate_in_sandbox()` isolates **Micro-Task** evaluation behind `JOBIFY_SANDBOX_URL` (falling back to static rubric checks with `host_execution=False`), and `ai_screening.py` wraps `google.genai` behind an optional boundary so the API and tests never crash if the external SDK or key is absent.
+  2. **Database Boundary** (`backend/app/core/database.py:18-22`): Pure domain services (`talent_matching.py`, `application_workflow.py`, `matching_eval.py`) operate on plain dataclasses/dicts with zero MongoDB/Motor imports, protecting business rules from database driver coupling.
+
+---
+
+## 4. AI Use
+
+- **Tools used & for what:** Antigravity AI assistant was used within a **Domain-Driven Iterative Development (DDD + Test-Driven Delivery)** process to scaffold schemas, API endpoints, evaluation/fairness tests (71 total backend tests in [`TESTING.md`](TESTING.md)), and React UI updates for semantic matching (D), hiring-team collaboration (E), verified skills (G), frontend consistency (I), and messaging/notifications (J), as well as resolving cross-branch test/import mismatches and UI error-handling.
+- **One AI suggestion rejected & why:** An early suggestion proposed running candidate micro-task submissions via Python `subprocess` in a temporary directory on the FastAPI server with a timeout. We **rejected** host-side execution completely because `subprocess` on the API host exposes environment variables, local network services, and other users' data; instead, `sandbox_runner.py` enforces `host_execution=False` and requires an external isolated sandbox (`JOBIFY_SANDBOX_URL`) or static rubric checks.
+
+---
+
+## 5. Architecture Principles (SOLID, Cohesion & Coupling)
+
+- **SOLID:** Applied across `talent_matching.py` (SRP & DIP), `pipeline.py` (OCP append-only records), `user.py` / `job.py` (LSP response subtypes), `application.py` / `application_workflow.py` (ISP role-scoped projections), and `sandbox_runner.py` (DIP).
+- **High Cohesion & Low Coupling:** Pure domain services (`talent_matching.py`, `matching_eval.py`, `sandbox_runner.py`, `application_workflow.py`) have zero FastAPI or Motor/MongoDB imports, and the React frontend communicates with the backend exclusively through `frontend/src/services/api.js` and `frontend/src/utils/jobSearch.js`. See [`README.md`](README.md) for the full file-by-file mapping.

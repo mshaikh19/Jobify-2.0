@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { getUserAvatarUrl } from '../utils/avatar';
 
 export default function Navbar({ 
   currentRole, 
   setRole, 
-  activeTab, 
-  setActiveTab, 
   onOpenPostJob,
   applicationsCount = 0,
   savedJobsCount = 0,
@@ -15,58 +14,56 @@ export default function Navbar({
   onLogout
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   // Job Seeker 5 Primary Pages
   const seekerNavItems = [
-    { id: 'candidate_dashboard', label: 'Hub Overview', icon: 'dashboard' },
-    { id: 'explore', label: 'Explore Jobs', icon: 'search' },
-    { id: 'my_applications', label: 'My Applications', icon: 'send', badge: applicationsCount },
-    { id: 'messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
-    { id: 'saved_jobs', label: 'Saved Jobs', icon: 'bookmark', badge: savedJobsCount },
-    { id: 'career_salary', label: 'Career & Salary', icon: 'payments' },
+    { id: '/dashboard', label: 'Hub Overview', icon: 'dashboard' },
+    { id: '/jobs', label: 'Explore Jobs', icon: 'search' },
+    { id: '/my-applications', label: 'My Applications', icon: 'send', badge: applicationsCount },
+    { id: '/messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
+    { id: '/saved-jobs', label: 'Saved Jobs', icon: 'bookmark', badge: savedJobsCount },
+    { id: '/career-salary', label: 'Career & Salary', icon: 'payments' },
   ];
 
   // Employer Primary Pages
   const employerNavItems = [
-    { id: 'employer_dashboard', label: 'Recruiter Hub', icon: 'dashboard' },
-    { id: 'employer_jobs', label: 'Job Postings', icon: 'work' },
-    { id: 'ats_pipeline', label: 'ATS Kanban', icon: 'view_kanban' },
-    { id: 'talent_pool', label: 'Talent Pool', icon: 'groups' },
-    { id: 'screening_review', label: 'AI Screening', icon: 'psychology' },
-    { id: 'messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
-    { id: 'data_retention', label: 'Data Retention', icon: 'schedule' },
+    { id: '/employer/dashboard', label: 'Recruiter Hub', icon: 'dashboard' },
+    { id: '/employer/jobs', label: 'Job Postings', icon: 'work' },
+    { id: '/employer/ats', label: 'ATS Kanban', icon: 'view_kanban' },
+    { id: '/employer/talent', label: 'Talent Pool', icon: 'groups' },
+    { id: '/employer/team', label: 'Team', icon: 'groups' },
+    { id: '/employer/screening', label: 'AI Screening', icon: 'psychology' },
+    { id: '/employer/messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
+    { id: '/employer/data-retention', label: 'Data Retention', icon: 'schedule' },
   ];
 
   const currentNavItems = (currentRole === 'job_seeker' ? seekerNavItems : employerNavItems).filter(item => {
-    if (activeTab === 'onboarding') return false;
     if (!isAuthenticated) {
       if (currentRole === 'job_seeker') {
-        return item.id === 'explore' || item.id === 'career_salary';
+        return item.id === '/jobs' || item.id === '/career-salary';
       }
-      return item.id === 'employer_dashboard';
+      return item.id === '/employer/dashboard';
     }
-    if (activeTab !== 'landing') return true;
-    if (currentRole === 'job_seeker') {
-      return item.id === 'explore' || item.id === 'career_salary';
-    }
-    if (item.id === 'data_retention' && user?.role !== 'admin') {
+    if (item.id === '/employer/data-retention' && user?.role !== 'admin') {
       return false;
     }
-    if (item.id === 'screening_review' && user?.role !== 'employer') {
+    if (item.id === '/employer/screening' && user?.role !== 'employer') {
       return false;
     }
-    return item.id === 'employer_dashboard';
+    return true;
   });
 
   const isTabActive = (itemId) => {
-    if (activeTab === itemId) return true;
-    if (itemId === 'my_applications' && activeTab === 'applications_tracker') return true;
-    if (itemId === 'career_salary' && activeTab === 'salary_intelligence') return true;
+    if (location.pathname === itemId) return true;
+    if (itemId === '/my-applications' && location.pathname === '/applications') return true;
+    if (itemId === '/career-salary' && location.pathname === '/salary-intelligence') return true;
     return false;
   };
 
-  const handleNavClick = (tabId) => {
-    setActiveTab(tabId);
+  const handleNavClick = (path) => {
+    navigate(path);
     setMobileMenuOpen(false);
   };
 
@@ -77,7 +74,7 @@ export default function Navbar({
         {/* Brand Logo */}
         <div className="flex items-center gap-2.5 shrink-0">
           <button 
-            onClick={() => handleNavClick('landing')}
+            onClick={() => handleNavClick(currentRole === 'employer' ? '/employer/dashboard' : '/dashboard')}
             className="flex items-center gap-2.5 text-left group focus:outline-none cursor-pointer"
           >
             <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-secondary-container shadow-[0_2px_10px_rgba(0,27,14,0.18)] group-hover:scale-105 transition-transform">

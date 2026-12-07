@@ -36,18 +36,33 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Optional: handle 401 responses globally (e.g., redirect to login)
+// Optional: handle 401/403 responses globally (e.g., redirect to login)
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     const url = error.config?.url || '';
-    // A rejected credential is a form error, not an expired session. Redirecting
-    // here would wipe the typed email/password and hide the server's message.
     const isAuthAttempt = /\/auth\/(login|json-login|google|register)/.test(url);
-    if (error.response && error.response.status === 401 && !isAuthAttempt) {
-      localStorage.removeItem('jobify_token');
-      localStorage.removeItem('jobify_user');
-      window.location.href = '/auth';
+    if (error.response && (error.response.status === 401 || error.response.status === 403) && !isAuthAttempt) {
+      if (window.__jobify_logout) {
+        window.__jobify_logout();
+      } else {
+        localStorage.removeItem('jobify_token');
+        localStorage.removeItem('jobify_user');
+        window.location.href = '/auth';
+      }
+    }
+    // Handle 500 errors that might be due to invalid token
+    if (error.response && error.response.status === 500 && !isAuthAttempt) {
+      const detail = error.response.data?.detail || '';
+      if (detail.toLowerCase().includes('token') || detail.toLowerCase().includes('auth') || detail.toLowerCase().includes('jwt')) {
+        if (window.__jobify_logout) {
+          window.__jobify_logout();
+        } else {
+          localStorage.removeItem('jobify_token');
+          localStorage.removeItem('jobify_user');
+          window.location.href = '/auth';
+        }
+      }
     }
     return Promise.reject(error);
   }
@@ -211,4 +226,13 @@ export const screeningAPI = {
   approve: (applicationId) => api.post(`/api/v1/screening/${applicationId}/approve`),
   reject: (applicationId, reason) => api.post(`/api/v1/screening/${applicationId}/reject`, { reason }),
   getStats: () => api.get('/api/v1/screening/stats'),
+};
+
+export const teamsAPI = {
+  getTeam: () => api.get('/api/v1/teams'),
+  getMembers: () => api.get('/api/v1/teams/members'),
+  inviteMember: (data) => api.post('/api/v1/teams/invite', data),
+  updateMember: (memberId, data) => api.patch(`/api/v1/teams/members/${memberId}`, data),
+  removeMember: (memberId) => api.delete(`/api/v1/teams/members/${memberId}`),
+  resendInvite: (memberId) => api.post(`/api/v1/teams/members/${memberId}/resend-invite`),
 };

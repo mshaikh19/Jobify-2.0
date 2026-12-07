@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
 const COMMON_SKILLS = [
@@ -33,18 +33,22 @@ function SkillSelector({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSkills, setSelectedSkills] = useState(value || []);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [shouldDropUp, setShouldDropUp] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState({});
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
 
+  const commit = (next) => {
+    setSelectedSkills(next);
+    if (onChange) onChange(next);
+  };
+
   const handleSkillSelect = (skillName) => {
     const isSelected = selectedSkills.some(s => s.name === skillName);
-    if (isSelected) {
-      setSelectedSkills(selectedSkills.filter(s => s.name !== skillName));
-    } else {
-      setSelectedSkills([...selectedSkills, { name: skillName, proficiency: 'Intermediate' }]);
-    }
+    commit(
+      isSelected
+        ? selectedSkills.filter(s => s.name !== skillName)
+        : [...selectedSkills, { name: skillName, proficiency: 'Intermediate' }]
+    );
     setSearchQuery('');
     setActiveIndex(-1);
   };
@@ -53,19 +57,19 @@ function SkillSelector({
     e.preventDefault();
     const name = searchQuery.trim();
     if (name && !selectedSkills.some(s => s.name.toLowerCase() === name.toLowerCase())) {
-      setSelectedSkills([...selectedSkills, { name, proficiency: 'Intermediate' }]);
+      commit([...selectedSkills, { name, proficiency: 'Intermediate' }]);
       setSearchQuery('');
     }
   };
 
   const handleProficiencyChange = (skillName, proficiency) => {
-    setSelectedSkills(selectedSkills.map(s => 
+    commit(selectedSkills.map(s =>
       s.name === skillName ? { ...s, proficiency } : s
     ));
   };
 
   const handleRemove = (skillName) => {
-    setSelectedSkills(selectedSkills.filter(s => s.name !== skillName));
+    commit(selectedSkills.filter(s => s.name !== skillName));
   };
 
   useEffect(() => {
@@ -74,22 +78,24 @@ function SkillSelector({
 
   // Calculate dropdown position
   const updateDropdownPosition = () => {
-    if (inputRef.current && isOpen) {
-      const rect = inputRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const needsDropUp = spaceBelow < 220;
-      setShouldDropUp(needsDropUp);
+    if (!inputRef.current) return;
+    const rect = inputRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const estimatedHeight = 300;
+    const dropUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(300, (dropUp ? spaceAbove : spaceBelow) - 12));
 
-      const style = {
-        position: 'fixed',
-        left: `${rect.left}px`,
-        top: needsDropUp ? `${rect.top - 224}px` : `${rect.bottom + 8}px`,
-        width: `${rect.width}px`,
-        zIndex: 9999,
-        maxHeight: '224px',
-      };
-      setDropdownStyle(style);
-    }
+    setDropdownStyle({
+      position: 'fixed',
+      left: rect.left,
+      width: Math.max(rect.width, 240),
+      maxHeight,
+      zIndex: 10050,
+      ...(dropUp
+        ? { bottom: window.innerHeight - rect.top + 6 }
+        : { top: rect.bottom + 6 }),
+    });
   };
 
   // Close dropdown on outside click
@@ -153,14 +159,15 @@ function SkillSelector({
     <div
       ref={dropdownRef}
       style={dropdownStyle}
-      className={`overflow-y-auto rounded-xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1 animate-fadeIn ${shouldDropUp ? 'bottom-full mb-2' : 'mt-2'}`}
+      className="overflow-y-auto overscroll-contain rounded-2xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1.5"
       role="listbox"
     >
       {searchQuery && allowCustom && (
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={handleCustomSkillAdd}
-          className="w-full px-3 py-2 text-left text-xs font-bold text-primary hover:bg-primary-container/20 flex items-center gap-2"
+          className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-primary hover:bg-surface-container-low flex items-center gap-2"
         >
           <span className="material-symbols-outlined text-sm">add</span>
           Add custom skill: &ldquo;{searchQuery}&rdquo;
@@ -176,26 +183,30 @@ function SkillSelector({
             role="option"
             aria-selected={isSelected}
             onMouseEnter={() => setActiveIndex(idx)}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => handleSkillSelect(skill)}
-            className={`w-full px-3 py-2 text-left text-sm transition-colors ${
+            className={`w-full px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
               isSelected
-                ? 'bg-primary-container text-on-primary-container font-medium'
+                ? 'bg-secondary-container text-on-secondary-fixed font-bold'
                 : isActive
-                ? 'bg-primary text-on-primary'
-                : 'text-on-surface hover:bg-surface-container'
+                ? 'bg-surface-container-low text-primary'
+                : 'text-on-surface hover:bg-surface-container-low'
             }`}
           >
-            <span className="flex items-center justify-between w-full">
-              <span>{skill}</span>
-              {isSelected && <span className="material-symbols-outlined text-sm">check</span>}
+            <span className="flex items-center justify-between gap-2 w-full">
+              <span className="truncate">{skill}</span>
+              {isSelected && <span className="material-symbols-outlined text-sm shrink-0">check</span>}
             </span>
           </button>
         );
       })}
       {!searchQuery && selectedSkills.length === 0 && (
-        <div className="px-3 py-4 text-center text-[11px] text-on-surface-variant">
+        <div className="px-3.5 py-2.5 text-xs text-on-surface-variant">
           Start typing to search skills...
         </div>
+      )}
+      {searchQuery && filteredSkills.length === 0 && !allowCustom && (
+        <div className="px-3.5 py-2.5 text-xs text-on-surface-variant">No matching skills</div>
       )}
     </div>
   ) : null;

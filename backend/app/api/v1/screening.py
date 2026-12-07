@@ -29,7 +29,7 @@ from app.services.screening_agent import (
     regenerate_report,
     report_error,
     get_screening_history,
-    get_review_queue,
+    get_review_queue as get_review_queue_svc,
     get_screening_stats,
 )
 
@@ -295,10 +295,8 @@ async def get_review_queue(
     offset: int = Query(0, ge=0),
     current_user: dict = Depends(require_roles(["employer", "admin"])),
 ):
-    """Get a queue of screening reports needing recruiter review."""
-    # In production, this would query for reports with status=COMPLETED
-    # that haven't been reviewed yet
-    queue = await get_review_queue(status=status, limit=limit, offset=offset)
+    """Get a queue of screening reports needing recruiter review for the current employer."""
+    queue = await get_review_queue_svc(current_user, status=status, limit=limit, offset=offset)
     return queue
 
 

@@ -559,7 +559,7 @@ async def add_evaluation(
 
     now = utcnow()
     entry = {
-        "id": ObjectId().binary.hex()[:24],
+        "id": str(ObjectId())[:24],
         "stage_name": evaluation_in.stage_name,
         "decision": evaluation_in.decision,
         "score": evaluation_in.score,
@@ -630,7 +630,7 @@ async def schedule_interview(
         raise HTTPException(status_code=400, detail="Interview time must be in the future.")
 
     interview = {
-        "id": ObjectId().binary.hex()[:24],
+        "id": str(ObjectId())[:24],
         "stage_name": stage_name,
         "status": "scheduled" if scheduled_at else "proposed",
         "scheduled_at": scheduled_at,

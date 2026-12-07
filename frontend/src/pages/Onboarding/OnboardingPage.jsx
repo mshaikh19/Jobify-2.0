@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import api, { uploadsAPI, aiAPI } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import CustomSelect from "../../components/CustomSelect";
@@ -392,6 +393,24 @@ const EMPLOYER_STEPS = [
   { id: "review", label: "Review & Finish", icon: "check_circle" },
 ];
 
+const fixedDropdownStyle = (anchor, estimatedHeight) => {
+  if (!anchor) return {};
+  const rect = anchor.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const spaceAbove = rect.top;
+  const dropUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+  return {
+    position: "fixed",
+    left: Math.max(8, rect.left),
+    width: rect.width,
+    maxHeight: Math.max(120, Math.min(estimatedHeight, (dropUp ? spaceAbove : spaceBelow) - 12)),
+    zIndex: 10050,
+    ...(dropUp
+      ? { bottom: window.innerHeight - rect.top + 6 }
+      : { top: rect.bottom + 6 }),
+  };
+};
+
 export default function OnboardingPage({ onComplete, user }) {
   const { showError, showSuccess } = useToast();
   const [stepIndex, setStepIndex] = useState(() => {
@@ -431,7 +450,11 @@ export default function OnboardingPage({ onComplete, user }) {
   const [roleInput, setRoleInput] = useState("");
   const [roleOpen, setRoleOpen] = useState(false);
   const [roleActive, setRoleActive] = useState(-1);
-  const roleListRef = useRef(null);
+  const [uniDropStyle, setUniDropStyle] = useState({});
+  const [skillDropStyle, setSkillDropStyle] = useState({});
+  const [roleDropStyle, setRoleDropStyle] = useState({});
+  const roleWrapRef = useRef(null);
+  const uniAnchorRef = useRef(null);
   const skillWrapRef = useRef(null);
   const skillListRef = useRef(null);
 
@@ -571,6 +594,42 @@ export default function OnboardingPage({ onComplete, user }) {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
+
+  useEffect(() => {
+    if (!uniOpen) return undefined;
+    const update = () => setUniDropStyle(fixedDropdownStyle(uniAnchorRef.current, 208));
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [uniOpen]);
+
+  useEffect(() => {
+    if (!skillOpen) return undefined;
+    const update = () => setSkillDropStyle(fixedDropdownStyle(skillWrapRef.current, 288));
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [skillOpen]);
+
+  useEffect(() => {
+    if (!roleOpen) return undefined;
+    const update = () => setRoleDropStyle(fixedDropdownStyle(roleWrapRef.current, 208));
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [roleOpen]);
 
   const roleList = form.target_roles || [];
   const addRole = (raw) => {
@@ -1605,7 +1664,7 @@ export default function OnboardingPage({ onComplete, user }) {
                       </span>
                     ))}
                   </div>
-                  <div className="relative">
+                  <div ref={roleWrapRef} className="relative">
                     <input
                       type="text"
                       value={roleInput}
@@ -1655,8 +1714,12 @@ export default function OnboardingPage({ onComplete, user }) {
                       placeholder="Type or pick a role..."
                       className="w-full px-3.5 py-2.5 rounded-xl border text-sm border-surface-container-high"
                     />
-                    {roleOpen && roleFiltered.length > 0 && (
-                      <div className="absolute z-30 mt-1 w-full p-2 bg-surface-container-lowest border border-surface-container-high rounded-xl shadow-lg flex flex-wrap gap-1.5">
+                    {roleOpen && roleFiltered.length > 0 && createPortal(
+                      <div
+                        style={roleDropStyle}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        className="overflow-y-auto overscroll-contain p-1.5 max-h-52 bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] flex flex-wrap gap-1.5"
+                      >
                         {roleFiltered.map((r, idx) => (
                           <button
                             type="button"
@@ -1664,12 +1727,13 @@ export default function OnboardingPage({ onComplete, user }) {
                             onMouseDown={(e) => e.preventDefault()}
                             onMouseEnter={() => setRoleActive(idx)}
                             onClick={() => addRole(r)}
-                            className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all ${idx === roleActive ? "bg-primary text-on-primary" : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container"}`}
+                            className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${idx === roleActive ? "bg-surface-container-low text-primary" : "bg-surface-container-low text-on-surface hover:bg-surface-container"}`}
                           >
                             {r}
                           </button>
                         ))}
-                      </div>
+                      </div>,
+                      document.body
                     )}
                   </div>
                   {errors.target_roles && (
@@ -1744,7 +1808,7 @@ export default function OnboardingPage({ onComplete, user }) {
                 <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1.5">
                   Institution Name *
                 </label>
-                <div className="relative">
+                <div ref={uniAnchorRef} className="relative">
                   <input
                     type="text"
                     value={uniQuery}
@@ -1766,9 +1830,11 @@ export default function OnboardingPage({ onComplete, user }) {
                   )}
                   {uniOpen &&
                     (uniSuggestions.length > 0 ||
-                      (!uniLoading && uniQuery.trim().length >= 2)) && (
+                      (!uniLoading && uniQuery.trim().length >= 2)) && createPortal(
                       <ul
-                        className="absolute z-30 mt-1 w-full max-h-52 overflow-auto bg-surface-container-lowest border border-surface-container-high rounded-xl shadow-lg"
+                        style={uniDropStyle}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        className="overflow-y-auto overscroll-contain max-h-52 bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1.5"
                         role="listbox"
                       >
                         {uniSuggestions.map((name, idx) => (
@@ -1780,8 +1846,9 @@ export default function OnboardingPage({ onComplete, user }) {
                             <button
                               type="button"
                               onMouseEnter={() => setUniActive(idx)}
+                              onMouseDown={(e) => e.preventDefault()}
                               onClick={() => pickUniversity(name)}
-                              className={`w-full text-left px-3.5 py-2 text-sm ${idx === uniActive ? "bg-primary/10 text-on-surface" : "hover:bg-surface-container-low"}`}
+                              className={`w-full text-left px-3.5 py-2.5 text-xs font-medium transition-colors ${idx === uniActive ? "bg-surface-container-low text-primary" : "text-on-surface hover:bg-surface-container-low"}`}
                             >
                               {name}
                             </button>
@@ -1790,11 +1857,12 @@ export default function OnboardingPage({ onComplete, user }) {
                         {uniSuggestions.length === 0 &&
                           !uniLoading &&
                           uniQuery.trim().length >= 2 && (
-                            <li className="px-3.5 py-2 text-sm text-on-surface-variant">
+                            <li className="px-3.5 py-2.5 text-xs text-on-surface-variant">
                               No universities found. Type a different name.
                             </li>
                           )}
-                      </ul>
+                      </ul>,
+                      document.body
                     )}
                 </div>
                 {errors.institution_name && (
@@ -2167,7 +2235,7 @@ export default function OnboardingPage({ onComplete, user }) {
               </div>
 
               {/* Add Skills - Unified Search with Category Filter */}
-              <div className="space-y-3 flex-1 min-h-0 overflow-hidden">
+              <div className="space-y-3 flex-1 min-h-0 overflow-visible">
                 {/* Category Filter Chips - Horizontal scroll on mobile, above search */}
                 <div className="flex gap-1 overflow-x-auto pb-1 flex-shrink-0 scrollbar-hide">
                   {["All", ...Object.keys(SKILL_CATEGORIES)].map((cat) => {
@@ -2200,7 +2268,7 @@ export default function OnboardingPage({ onComplete, user }) {
                   <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">
                     Search & Browse Skills
                   </label>
-                  <div className="relative">
+                  <div ref={skillWrapRef} className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant/40 pointer-events-none">
                       <span className="material-symbols-outlined text-base">
                         search
@@ -2239,10 +2307,13 @@ export default function OnboardingPage({ onComplete, user }) {
                     {skillOpen &&
                       (categoryFiltered.length > 0 ||
                         skillFiltered.length > 0 ||
-                        aiSuggestions.length > 0) && (
+                        aiSuggestions.length > 0) && createPortal(
                         <ul
                           ref={skillListRef}
-                          className="absolute z-30 mt-1.5 w-full max-h-[calc(100vh-320px)] overflow-y-auto bg-surface-container-lowest border border-surface-container-high rounded-xl shadow-xl"
+                          role="listbox"
+                          style={skillDropStyle}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          className="overflow-y-auto overscroll-contain max-h-72 bg-surface-container-lowest border border-surface-container-high rounded-2xl shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1.5"
                         >
                           {aiSuggestions.length > 0 && (
                             <>
@@ -2256,7 +2327,7 @@ export default function OnboardingPage({ onComplete, user }) {
                                     onMouseDown={(e) => e.preventDefault()}
                                     onMouseEnter={() => setSkillActive(idx + 1)}
                                     onClick={() => addSkillWithProficiency(s)}
-                                    className={`w-full text-left px-3 py-1.5 text-[13px] border-b last:border-0 border-surface-container-high/50 transition-colors ${idx + 1 === skillActive ? "bg-secondary-container/50" : "hover:bg-secondary-container/50"}`}
+                                    className={`w-full text-left px-3.5 py-2.5 text-xs font-medium border-b last:border-0 border-surface-container-high/50 transition-colors ${idx + 1 === skillActive ? "bg-surface-container-low text-primary" : "text-on-surface hover:bg-surface-container-low"}`}
                                   >
                                     <span className="material-symbols-outlined text-[13px] inline-block mr-2 align-middle text-on-secondary-fixed">
                                       add
@@ -2288,7 +2359,7 @@ export default function OnboardingPage({ onComplete, user }) {
                                       setSkillActive(itemIndex)
                                     }
                                     onClick={() => addSkillWithProficiency(s)}
-                                    className={`w-full text-left px-3 py-1.5 text-[13px] border-b last:border-0 border-surface-container-high/50 transition-colors ${itemIndex === skillActive ? "bg-primary/5 text-on-surface" : "hover:bg-surface-container-low"}`}
+                                    className={`w-full text-left px-3.5 py-2.5 text-xs font-medium border-b last:border-0 border-surface-container-high/50 transition-colors ${itemIndex === skillActive ? "bg-surface-container-low text-primary" : "text-on-surface hover:bg-surface-container-low"}`}
                                   >
                                     <span className="material-symbols-outlined text-[13px] inline-block mr-2 align-middle text-on-surface-variant/60">
                                       add
@@ -2325,7 +2396,7 @@ export default function OnboardingPage({ onComplete, user }) {
                                       setSkillActive(itemIndex)
                                     }
                                     onClick={() => addSkillWithProficiency(s)}
-                                    className={`w-full text-left px-3 py-1.5 text-[13px] border-b last:border-0 border-surface-container-high/50 transition-colors ${itemIndex === skillActive ? "bg-primary/5 text-on-surface" : "hover:bg-surface-container-low"}`}
+                                    className={`w-full text-left px-3.5 py-2.5 text-xs font-medium border-b last:border-0 border-surface-container-high/50 transition-colors ${itemIndex === skillActive ? "bg-surface-container-low text-primary" : "text-on-surface hover:bg-surface-container-low"}`}
                                   >
                                     <span className="material-symbols-outlined text-[13px] inline-block mr-2 align-middle text-on-surface-variant/60">
                                       add
@@ -2335,7 +2406,8 @@ export default function OnboardingPage({ onComplete, user }) {
                                 </li>
                               );
                             })}
-                        </ul>
+                        </ul>,
+                        document.body
                       )}
                   </div>
                 </div>

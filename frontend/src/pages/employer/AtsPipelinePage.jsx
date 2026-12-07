@@ -182,28 +182,56 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
 
       <PipelineStages job={selectedRoleJob} />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 items-start">
-        {stages.map(col => {
-          const colApps = filteredApps.filter(a => a.status === col.key);
-          return (
-            <KanbanColumn
-              key={col.key}
-              col={col}
-              colApps={colApps}
-              draggedAppId={draggedAppId}
-              setDraggedAppId={setDraggedAppId}
-              handleStageMove={handleStageMove}
-              jobById={jobById}
-              visibleJobs={visibleJobs}
-              expandedId={expandedId}
-              setExpandedId={setExpandedId}
-              updatingId={updatingId}
-              handleStatusChange={handleStatusChange}
-              optionsForStatus={optionsForStatus}
-            />
-          );
-        })}
-      </div>
+      {jobs.length === 0 ? (
+        <div className="bg-surface-container-lowest rounded-2xl p-12 border border-surface-container-high text-center">
+          <span className="material-symbols-outlined text-5xl text-on-surface-variant/30 mb-4 block">view_kanban</span>
+          <h3 className="font-headline-sm text-lg font-bold text-on-surface mb-2">No requisitions yet</h3>
+          <p className="text-on-surface-variant mb-6 max-w-md mx-auto">
+            Create a job requisition to start building your ATS pipeline. Candidates will appear here as they apply.
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveTab('employer_jobs')}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-primary text-on-primary font-bold text-xs shadow-[0_4px_16px_rgba(204,242,26,0.35)]"
+          >
+            <span className="material-symbols-outlined text-base">add_circle</span>
+            Create Requisition
+          </button>
+        </div>
+      ) : filteredApps.length === 0 ? (
+        <div className="bg-surface-container-lowest rounded-2xl p-12 border border-surface-container-high text-center">
+          <span className="material-symbols-outlined text-5xl text-on-surface-variant/30 mb-4 block">people</span>
+          <h3 className="font-headline-sm text-lg font-bold text-on-surface mb-2">No candidates yet</h3>
+          <p className="text-on-surface-variant mb-6 max-w-md mx-auto">
+            {selectedRoleFilter === 'all'
+              ? 'No applications across all your requisitions. Publish jobs to start receiving candidates.'
+              : `No applications for "${selectedRoleFilter}". Candidates will appear as they apply.`}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 items-start">
+          {stages.map(col => {
+            const colApps = filteredApps.filter(a => a.status === col.key);
+            return (
+              <KanbanColumn
+                key={col.key}
+                col={col}
+                colApps={colApps}
+                draggedAppId={draggedAppId}
+                setDraggedAppId={setDraggedAppId}
+                handleStageMove={handleStageMove}
+                jobById={jobById}
+                visibleJobs={visibleJobs}
+                expandedId={expandedId}
+                setExpandedId={setExpandedId}
+                updatingId={updatingId}
+                handleStatusChange={handleStatusChange}
+                optionsForStatus={optionsForStatus}
+              />
+            );
+          })}
+        </div>
+      )}
 
       <CollaborationModal
         activeApp={activeApp}
