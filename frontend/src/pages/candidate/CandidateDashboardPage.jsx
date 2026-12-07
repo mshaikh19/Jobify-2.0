@@ -1,11 +1,54 @@
-import React, { useState } from 'react';
-import { authAPI } from '../../services/api';
+import React, { useEffect, useState } from 'react';
+import { authAPI, verificationAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
 export default function CandidateDashboardPage({ applications = [], savedJobs = [], onNavigate, onSelectJob, user, onUserUpdate }) {
   const { showError, showSuccess } = useToast();
   const [discoverable, setDiscoverable] = useState(Boolean(user?.discoverable_to_recruiters));
   const [savingVisibility, setSavingVisibility] = useState(false);
+  const [evidence, setEvidence] = useState({ portfolio_links: [], submissions: [], signal_disclosure: '' });
+  const [portfolioTitle, setPortfolioTitle] = useState('');
+  const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [externalAuth, setExternalAuth] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    verificationAPI.getCandidateEvidence(user.id)
+      .then(res => setEvidence(res.data || { portfolio_links: [], submissions: [], signal_disclosure: '' }))
+      .catch(() => {});
+  }, [user?.id]);
+
+  const handleAddPortfolio = async (e) => {
+    e.preventDefault();
+    if (!portfolioTitle.trim() || !portfolioUrl.trim()) return;
+    try {
+      const res = await verificationAPI.addPortfolioLink({
+        title: portfolioTitle.trim(),
+        url: portfolioUrl.trim(),
+        external_access_authorized: externalAuth,
+      });
+      setEvidence(prev => ({ ...prev, portfolio_links: [res.data, ...(prev.portfolio_links || [])] }));
+      setPortfolioTitle('');
+      setPortfolioUrl('');
+      setExternalAuth(false);
+      showSuccess('Portfolio link added.');
+    } catch (err) {
+      showError(err.response?.data?.detail || 'Could not add portfolio link.');
+    }
+  };
+
+  const handleRemovePortfolio = async (linkId) => {
+    try {
+      await verificationAPI.deletePortfolioLink(linkId);
+      setEvidence(prev => ({
+        ...prev,
+        portfolio_links: (prev.portfolio_links || []).filter(l => l.id !== linkId),
+      }));
+      showSuccess('Portfolio link removed.');
+    } catch (err) {
+      showError(err.response?.data?.detail || 'Could not remove portfolio link.');
+    }
+  };
   const userName = user?.full_name || (localStorage.getItem('jobify_user') ? JSON.parse(localStorage.getItem('jobify_user')).full_name : 'Candidate');
 
   const updateDiscoverability = async (value) => {
@@ -284,6 +327,76 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
 
         </div>
 
+      </div>
+
+      {/* Verified Skills & Portfolio Evidence */}
+      <div className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-headline-sm text-lg font-bold text-primary">Verified Skills & Portfolio Evidence</h2>
+            <p className="text-xs text-on-surface-variant">
+              {evidence.signal_disclosure || 'Verified skill evidence is kept separate from the semantic match score.'}
+            </p>
+          </div>
+          <span className="text-xs font-bold text-primary">
+            {(evidence.portfolio_links || []).length} links • {(evidence.submissions || []).length} challenges
+          </span>
+        </div>
+
+        <form onSubmit={handleAddPortfolio} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center bg-surface-container-low p-3 rounded-xl">
+          <input
+            type="text"
+            value={portfolioTitle}
+            onChange={(e) => setPortfolioTitle(e.target.value)}
+            placeholder="Project / GitHub title"
+            aria-label="Portfolio link title"
+            className="px-3 py-1.5 rounded-lg text-xs bg-surface-container-lowest border border-surface-container-high"
+            required
+          />
+          <input
+            type="url"
+            value={portfolioUrl}
+            onChange={(e) => setPortfolioUrl(e.target.value)}
+            placeholder="https://github.com/user/repo"
+            aria-label="Portfolio URL"
+            className="px-3 py-1.5 rounded-lg text-xs bg-surface-container-lowest border border-surface-container-high"
+            required
+          />
+          <label className="flex items-center gap-1.5 text-[11px] text-on-surface-variant">
+            <input
+              type="checkbox"
+              checked={externalAuth}
+              onChange={(e) => setExternalAuth(e.target.checked)}
+            />
+            <span>Authorize metadata check</span>
+          </label>
+          <button
+            type="submit"
+            className="px-4 py-1.5 rounded-full bg-primary text-on-primary text-xs font-bold"
+          >
+            Add Evidence
+          </button>
+        </form>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {(evidence.portfolio_links || []).map(link => (
+            <div key={link.id} className="p-3 rounded-xl border border-surface-container-high flex items-start justify-between gap-2 text-xs">
+              <div>
+                <a href={link.url} target="_blank" rel="noreferrer" className="font-bold text-primary hover:underline">
+                  {link.title}
+                </a>
+                <p className="text-[11px] text-on-surface-variant mt-0.5">{link.provenance_note}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRemovePortfolio(link.id)}
+                className="text-[10px] font-bold text-rose-600 hover:underline shrink-0"
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
 
     </div>
