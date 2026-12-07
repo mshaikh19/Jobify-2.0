@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { talentAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { getUserAvatarUrl } from '../../utils/avatar';
+import CustomSelect from '../../components/CustomSelect';
 
 export default function TalentPoolPage({ jobs = [], onNavigate }) {
   const { showError, showSuccess } = useToast();
@@ -18,6 +19,11 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
   const [feedbackByCandidate, setFeedbackByCandidate] = useState({});
   const [invitedIds, setInvitedIds] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [filters, setFilters] = useState({
+    status: 'all',
+    min_score: 0,
+    max_score: 100,
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -45,7 +51,8 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
     talentAPI.matchForJob(selectedJobId, {
       top_k: pageSize,
       skip: page * pageSize,
-      min_score: 0,
+      min_score: filters.min_score,
+      max_score: filters.max_score,
       location: locationFilter.trim() || undefined,
       seniority: seniorityFilter || undefined,
       work_arrangement: workArrangementFilter || undefined,
@@ -72,7 +79,7 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
     return () => {
       active = false;
     };
-  }, [selectedJobId, debouncedSearch, locationFilter, seniorityFilter, workArrangementFilter, page, showError]);
+  }, [selectedJobId, debouncedSearch, locationFilter, seniorityFilter, workArrangementFilter, filters.min_score, filters.max_score, page, showError]);
 
   const handleFeedback = async (candidateId, rating) => {
     try {
@@ -166,38 +173,64 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
       {selectedJob && (
         <>
           {/* Hard Filters */}
-          <div className="bg-surface-container-lowest rounded-2xl p-4 border border-surface-container-high/80 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-surface-container-lowest rounded-2xl p-4 border border-surface-container-high/80 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <input
               type="text"
               placeholder="Filter by location (e.g. Remote, Bangalore)"
               value={locationFilter}
               onChange={(e) => { setLocationFilter(e.target.value); setPage(0); }}
-              className="px-3 py-2 rounded-xl bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary"
+              className="px-3 py-2 rounded-xl bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary lg:col-span-2"
             />
-            <select
+            <CustomSelect
               value={seniorityFilter}
-              onChange={(e) => { setSeniorityFilter(e.target.value); setPage(0); }}
-              className="px-3 py-2 rounded-xl bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary"
-              aria-label="Filter by seniority"
-            >
-              <option value="">All Seniority Levels</option>
-              <option value="junior">Junior</option>
-              <option value="mid">Mid-Level</option>
-              <option value="senior">Senior</option>
-              <option value="lead">Lead</option>
-              <option value="executive">Executive</option>
-            </select>
-            <select
+              onChange={(next) => { setSeniorityFilter(next); setPage(0); }}
+              options={[
+                { value: '', label: 'All Seniority Levels' },
+                { value: 'junior', label: 'Junior' },
+                { value: 'mid', label: 'Mid-Level' },
+                { value: 'senior', label: 'Senior' },
+                { value: 'lead', label: 'Lead' },
+                { value: 'executive', label: 'Executive' },
+              ]}
+              placeholder="All Seniority Levels"
+              bordered
+              dense
+            />
+            <CustomSelect
               value={workArrangementFilter}
-              onChange={(e) => { setWorkArrangementFilter(e.target.value); setPage(0); }}
-              className="px-3 py-2 rounded-xl bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary"
-              aria-label="Filter by work arrangement"
-            >
-              <option value="">All Work Arrangements</option>
-              <option value="remote">Remote</option>
-              <option value="hybrid">Hybrid</option>
-              <option value="onsite">On-site</option>
-            </select>
+              onChange={(next) => { setWorkArrangementFilter(next); setPage(0); }}
+              options={[
+                { value: '', label: 'All Work Arrangements' },
+                { value: 'remote', label: 'Remote' },
+                { value: 'hybrid', label: 'Hybrid' },
+                { value: 'onsite', label: 'On-site' },
+              ]}
+              placeholder="All Work Arrangements"
+              bordered
+              dense
+            />
+
+            {/* Min/Max Score Range */}
+            <div className="flex items-center gap-2 lg:col-span-2">
+              <label className="text-[10px] font-medium text-on-surface-variant whitespace-nowrap">Min Score</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={filters.min_score}
+                onChange={(e) => { setFilters(f => ({ ...f, min_score: Math.min(parseInt(e.target.value) || 0, f.max_score) })); setPage(0); }}
+                className="w-20 px-2 py-1.5 rounded-lg bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary"
+              />
+              <label className="text-[10px] font-medium text-on-surface-variant whitespace-nowrap">Max Score</label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={filters.max_score}
+                onChange={(e) => { setFilters(f => ({ ...f, max_score: Math.max(parseInt(e.target.value) || 100, f.min_score) })); setPage(0); }}
+                className="w-20 px-2 py-1.5 rounded-lg bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary"
+              />
+            </div>
           </div>
 
           {/* Match summary */}

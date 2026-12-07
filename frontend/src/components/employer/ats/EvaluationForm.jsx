@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { applicationsAPI } from '../../../services/api';
+import CustomSelect from '../../CustomSelect';
 
 export default function EvaluationForm({ app, onSaved }) {
   const [open, setOpen] = useState(false);
@@ -54,27 +55,33 @@ export default function EvaluationForm({ app, onSaved }) {
         </button>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <select
+        <CustomSelect
           value={decision}
-          onChange={(event) => setDecision(event.target.value)}
-          className="px-2 py-1.5 rounded-lg border border-surface-container-high bg-surface-container-lowest"
-        >
-          <option value="advance">Advance</option>
-          <option value="hold">Hold</option>
-          <option value="reject">Reject</option>
-          <option value="hire">Hire</option>
-        </select>
-        <select
+          onChange={(next) => setDecision(next)}
+          options={[
+            { value: 'advance', label: 'Advance' },
+            { value: 'hold', label: 'Hold' },
+            { value: 'reject', label: 'Reject' },
+            { value: 'hire', label: 'Hire' },
+          ]}
+          placeholder="Decision"
+          bordered
+          dense
+        />
+        <CustomSelect
           value={score}
-          onChange={(event) => setScore(event.target.value)}
-          className="px-2 py-1.5 rounded-lg border border-surface-container-high bg-surface-container-lowest"
-        >
-          <option value="5">5 / 5</option>
-          <option value="4">4 / 5</option>
-          <option value="3">3 / 5</option>
-          <option value="2">2 / 5</option>
-          <option value="1">1 / 5</option>
-        </select>
+          onChange={(next) => setScore(next)}
+          options={[
+            { value: '5', label: '5 / 5' },
+            { value: '4', label: '4 / 5' },
+            { value: '3', label: '3 / 5' },
+            { value: '2', label: '2 / 5' },
+            { value: '1', label: '1 / 5' },
+          ]}
+          placeholder="Score"
+          bordered
+          dense
+        />
       </div>
       <textarea
         rows={2}

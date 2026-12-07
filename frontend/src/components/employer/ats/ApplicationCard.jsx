@@ -1,6 +1,7 @@
 import React from 'react';
 import { STATUS_LABELS, screeningQuestionFor, answerText } from './pipelineConstants';
 import ScreeningAnswers from './ScreeningAnswers';
+import CustomSelect from '../../CustomSelect';
 
 export default function ApplicationCard({
   app,
@@ -65,16 +66,16 @@ export default function ApplicationCard({
 
       <div className="pt-2 border-t border-surface-container-low flex items-center justify-between text-[10px]">
         <span className="text-on-surface-variant font-medium">Stage:</span>
-        <select
+        <CustomSelect
           value={app.status}
-          onChange={(e) => handleStatusChange(app.id, e.target.value)}
+          onChange={(next) => handleStatusChange(app.id, next)}
           disabled={updatingId === app.id}
-          className="px-2 py-1 rounded-md bg-surface-container-low border border-surface-container-high text-[10px] font-bold text-primary"
-        >
-          {optionsForStatus(app.status).map(opt => (
-            <option key={opt.value} value={opt.value}>{opt.label}</option>
-          ))}
-        </select>
+          options={optionsForStatus(app.status).map(opt => ({ value: opt.value, label: opt.label }))}
+          placeholder="Stage"
+          bordered
+          dense
+          className="w-36"
+        />
       </div>
     </div>
   );

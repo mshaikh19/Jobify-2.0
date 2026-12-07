@@ -17,16 +17,19 @@ All domain terms in this document follow [`UBIQUITOUS_LANGUAGE.md`](UBIQUITOUS_L
 ## 2. Three Design Decisions
 
 ### Decision 1: Role-Scoped Projections Instead of Separate Collections
+
 - **Principle applied:** Single Responsibility Principle (SRP) & Interface Segregation — one canonical `Application Record` is stored, while Candidate and Recruiter endpoints expose distinct projections (`ApplicationResponse` vs. `RecruiterApplicationResponse`).
 - **Lives at:** `backend/app/services/application_workflow.py:340-395` and `backend/app/schemas/application.py:218-230`
 - **Before & why changed:** Previously, a single `ApplicationResponse` schema returned `recruiter_notes` and raw status fields directly from MongoDB, risking leakage of internal notes to Candidates. Splitting `candidate_view()` and `recruiter_view()` guarantees role-scoped visibility in one place.
 
 ### Decision 2: Optimistic Concurrency & Append-Only Collaboration Records
+
 - **Principle applied:** Open/Closed Principle (OCP) & Data Integrity — **Scorecard**, **ApplicationNote**, **PipelineTask**, and **Audit Event** are append-only collections rather than mutating a single `recruiter_notes` string on the Application Record.
 - **Lives at:** `backend/app/api/v1/pipeline.py:165-225` and `backend/app/api/v1/pipeline.py:242-310`
 - **Before & why changed:** Previously, `PATCH /applications/{id}/status` overwrote a single `recruiter_notes` field and had no version check, so two Reviewers could silently overwrite each other's notes and stage changes. Adding `expected_version` (`409 Conflict`) and append-only records preserves every Reviewer's input and audit history.
 
 ### Decision 3: Lazy Model Loading with Monitored Deterministic Fallback
+
 - **Principle applied:** Dependency Inversion / Clean Boundary — `SemanticTalentMatchingService` accepts an injectable `embedder` and delegates scoring to pure-Python functions, with `rank_candidates_lexical_fallback` when the local FastEmbed model is unavailable.
 - **Lives at:** `backend/app/services/talent_matching.py:118-146` and `backend/app/api/v1/talent.py:290-335`
 - **Before & why changed:** Previously, if FastEmbed failed to download or initialize, the `/talent` endpoints raised `503 Service Unavailable` and broke the UI. Wrapping model failure with a monitored `lexical_fallback` mode keeps search available while surfacing an explicit `uncertainty_note` to the user.

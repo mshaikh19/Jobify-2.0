@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { applicationsAPI } from '../../../services/api';
+import CustomSelect from '../../CustomSelect';
 
 export default function InterviewForm({ app, onSaved }) {
   const [open, setOpen] = useState(false);
@@ -65,15 +66,18 @@ export default function InterviewForm({ app, onSaved }) {
         Leave the time blank to ask the candidate for their availability.
       </p>
       <div className="grid grid-cols-2 gap-2">
-        <select
+        <CustomSelect
           value={mode}
-          onChange={(event) => setMode(event.target.value)}
-          className="px-2 py-1.5 rounded-lg border border-surface-container-high bg-surface-container-lowest"
-        >
-          <option value="video">Video</option>
-          <option value="phone">Phone</option>
-          <option value="onsite">On-site</option>
-        </select>
+          onChange={(next) => setMode(next)}
+          options={[
+            { value: 'video', label: 'Video' },
+            { value: 'phone', label: 'Phone' },
+            { value: 'onsite', label: 'On-site' },
+          ]}
+          placeholder="Mode"
+          bordered
+          dense
+        />
         <input
           value={location}
           onChange={(event) => setLocation(event.target.value)}

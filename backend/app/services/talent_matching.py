@@ -146,8 +146,10 @@ class FastEmbedEncoder:
             return [[float(value) for value in vector] for vector in embeddings]
 
 
-def _normalize(text: str) -> str:
+def _normalize(text: Optional[str]) -> str:
     """Lowercase and strip non-word characters for comparison."""
+    if not text:
+        return ""
     text = text.lower()
     text = re.sub(r"[^a-z0-9+\s#.-]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -215,10 +217,11 @@ class JobProfile:
     search_query: Optional[str] = None
     seniority: Optional[str] = None
     work_arrangement: Optional[str] = None
-    must_have_skills: Sequence[str] = field(default_factory=list)
-    nice_to_have_skills: Sequence[str] = field(default_factory=list)
-    min_experience_years: Optional[float] = None
-    max_experience_years: Optional[float] = None
+    # Structured requisition signals collected by the recruiter form.
+    must_have_skills: Sequence[str] = field(default_factory=tuple)
+    nice_to_have_skills: Sequence[str] = field(default_factory=tuple)
+    min_experience_years: Optional[int] = None
+    max_experience_years: Optional[int] = None
 
 
 @dataclass
@@ -236,7 +239,8 @@ class CandidateProfile:
     headline: Optional[str] = None
     current_job_title: Optional[str] = None
     experience: Optional[str] = None
-    years_experience: Optional[float] = None
+    years_experience: Optional[int] = None
+    current_job_title: str = ""
 
 
 @dataclass
@@ -403,7 +407,7 @@ class TalentMatchingService:
             return 0.0
         seniority = _normalize(job.seniority)
         text_signals = _normalize(
-            " ".join([candidate.headline or "", candidate.current_job_title or "", candidate.bio or ""])
+            " ".join([candidate.headline or "", candidate.current_job_title, candidate.bio or ""])
         )
         for level in SENIORITY_YEARS:
             if level in text_signals:

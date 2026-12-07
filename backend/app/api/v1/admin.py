@@ -172,7 +172,7 @@ async def get_actor_activity(
 @router.post("/audit/export")
 async def export_audit_events(
     filter_params: AuditEventFilter,
-    format: str = Query("csv", regex="^(csv|json)$"),
+    format: str = Query("csv", pattern="^(csv|json)$"),
     current_user: dict = Depends(require_roles([UserRole.ADMIN])),
 ):
     """Export audit events as CSV or JSON."""

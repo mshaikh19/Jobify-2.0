@@ -1,26 +1,23 @@
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-export default function LocationAutocomplete({ value, onChange, placeholder = "Type any city worldwide...", className = "", dropUp = false, autoDropUp = true }) {
+export default function LocationAutocomplete({ value, onChange, placeholder = "Type any city worldwide...", className = "", dropUp = false, autoDropUp = true, error = false }) {
   const [query, setQuery] = useState(value || "");
   const [suggestions, setSuggestions] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [shouldDropUp, setShouldDropUp] = useState(dropUp);
   const [dropdownStyle, setDropdownStyle] = useState({});
   const debounceRef = useRef(null);
   const inputRef = useRef(null);
   const dropdownRef = useRef(null);
 
-  // Sync internal query with external value
   useEffect(() => {
     if (value !== query) {
       setQuery(value || "");
       setActiveIndex(-1);
     }
-  }, [value]);
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Debounced search
   useEffect(() => {
     if (!query || query.trim().length < 2) {
       setSuggestions([]);
@@ -32,7 +29,7 @@ export default function LocationAutocomplete({ value, onChange, placeholder = "T
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query.trim())}&format=json&limit=15&addressdetails=1`);
         const data = await res.json();
-        const names = Array.isArray(data) 
+        const names = Array.isArray(data)
           ? data.map((it) => {
               const addr = it?.address;
               if (addr) {
@@ -43,9 +40,7 @@ export default function LocationAutocomplete({ value, onChange, placeholder = "T
               return it?.display_name;
             }).filter(Boolean)
           : [];
-        // Deduplicate
-        const unique = [...new Set(names)];
-        setSuggestions(unique);
+        setSuggestions([...new Set(names)]);
         setActiveIndex(-1);
       } catch {
         setSuggestions([]);
@@ -55,75 +50,69 @@ export default function LocationAutocomplete({ value, onChange, placeholder = "T
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
   }, [query]);
 
-  // Calculate dropdown position
   const updateDropdownPosition = () => {
-    if (inputRef.current && isOpen) {
-      const rect = inputRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const needsDropUp = spaceBelow < 220;
-      const dropUpFinal = needsDropUp || dropUp;
-
-      setShouldDropUp(dropUpFinal);
-
-      const style = {
-        position: 'fixed',
-        left: `${rect.left}px`,
-        top: dropUpFinal ? `${rect.top - 224}px` : `${rect.bottom + 8}px`,
-        width: `${rect.width}px`,
-        zIndex: 9999,
-        maxHeight: '224px',
-      };
-      setDropdownStyle(style);
-    }
+    if (!inputRef.current) return;
+    const rect = inputRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const estimatedHeight = 280;
+    const shouldDropUp = (dropUp && spaceAbove >= estimatedHeight) || (autoDropUp && spaceBelow < estimatedHeight && spaceAbove > spaceBelow);
+    const maxHeight = Math.max(120, Math.min(280, (shouldDropUp ? spaceAbove : spaceBelow) - 12));
+    setDropdownStyle({
+      position: 'fixed',
+      left: rect.left,
+      width: rect.width,
+      maxHeight,
+      zIndex: 10050,
+      ...(shouldDropUp ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+    });
   };
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (inputRef.current && !inputRef.current.contains(e.target) && dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsOpen(false);
-        setActiveIndex(-1);
-      }
+      if (inputRef.current?.contains(e.target) || dropdownRef.current?.contains(e.target)) return;
+      setIsOpen(false);
+      setActiveIndex(-1);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Update position on scroll/resize
   useEffect(() => {
-    if (isOpen) {
-      updateDropdownPosition();
-      window.addEventListener('scroll', updateDropdownPosition, true);
-      window.addEventListener('resize', updateDropdownPosition);
-    }
+    if (!isOpen) return undefined;
+    updateDropdownPosition();
+    window.addEventListener('scroll', updateDropdownPosition, true);
+    window.addEventListener('resize', updateDropdownPosition);
     return () => {
       window.removeEventListener('scroll', updateDropdownPosition, true);
       window.removeEventListener('resize', updateDropdownPosition);
     };
-  }, [isOpen]);
+  }, [isOpen, suggestions.length, dropUp, autoDropUp]);
+
+  const selectSuggestion = (suggestion) => {
+    setQuery(suggestion);
+    setIsOpen(false);
+    setActiveIndex(-1);
+    if (onChange) onChange(suggestion);
+  };
 
   const handleKeyDown = (e) => {
     if (!isOpen) {
-      if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+      if ((e.key === 'ArrowDown' || e.key === 'Enter') && query.trim().length >= 2) {
         e.preventDefault();
-        if (query.trim().length >= 2) setIsOpen(true);
+        setIsOpen(true);
       }
       return;
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => (i + 1) % suggestions.length);
+      setActiveIndex((i) => (i + 1) % Math.max(suggestions.length, 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (activeIndex >= 0 && suggestions[activeIndex]) {
-        setQuery(suggestions[activeIndex]);
-        setIsOpen(false);
-        setActiveIndex(-1);
-        if (onChange) onChange(suggestions[activeIndex]);
-      }
+      if (activeIndex >= 0 && suggestions[activeIndex]) selectSuggestion(suggestions[activeIndex]);
     } else if (e.key === 'Escape') {
       setIsOpen(false);
       setActiveIndex(-1);
@@ -138,60 +127,41 @@ export default function LocationAutocomplete({ value, onChange, placeholder = "T
     if (onChange) onChange(val);
   };
 
-  const handleSuggestionClick = (suggestion) => {
-    setQuery(suggestion);
-    setIsOpen(false);
-    setActiveIndex(-1);
-    if (onChange) onChange(suggestion);
-  };
-
   const handleFocus = () => {
     if (query.trim().length >= 2) setIsOpen(true);
   };
 
-  const dropdownContent = isOpen && query.trim().length >= 2 ? (
+  const dropdownContent = isOpen && query.trim().length >= 2 && typeof document !== 'undefined' ? createPortal(
     <div
       ref={dropdownRef}
       id="location-suggestions"
       style={dropdownStyle}
-      className={`overflow-y-auto rounded-xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1 animate-fadeIn ${shouldDropUp ? 'bottom-full mb-2' : 'mt-2'}`}
+      className="overflow-y-auto overscroll-contain rounded-2xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1.5"
       role="listbox"
     >
-      {suggestions.length === 0 && (
-        <div className="px-3 py-3 text-center text-[11px] text-on-surface-variant">
-          Searching...
-        </div>
-      )}
-      {suggestions.map((suggestion, index) => (
-        <button
-          key={index}
-          type="button"
-          role="option"
-          aria-selected={index === activeIndex}
-          onMouseEnter={() => setActiveIndex(index)}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setQuery(suggestion);
-            setIsOpen(false);
-            setActiveIndex(-1);
-            if (onChange) onChange(suggestion);
-          }}
-          className={`w-full px-3.5 py-2.5 text-left text-sm transition-colors ${
-            index === activeIndex
-              ? 'bg-primary text-on-primary'
-              : 'text-on-surface hover:bg-surface-container'
-          }`}
-        >
-          {suggestion}
-        </button>
-      ))}
-      {suggestions.length === 0 && query.trim().length >= 2 && (
-        <div className="px-3 py-3 text-center text-[11px] text-on-surface-variant">
-          No results found. Try a different search.
-        </div>
-      )}
-    </div>
+      {suggestions.length === 0 ? (
+        <div className="px-3.5 py-2.5 text-xs text-on-surface-variant">Searching...</div>
+      ) : suggestions.map((suggestion, index) => {
+        const isActive = index === activeIndex;
+        return (
+          <button
+            key={`${suggestion}-${index}`}
+            type="button"
+            role="option"
+            aria-selected={isActive}
+            onMouseEnter={() => setActiveIndex(index)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => selectSuggestion(suggestion)}
+            className={`w-full px-3.5 py-2.5 text-left text-xs font-medium transition-colors ${
+              isActive ? 'bg-surface-container-low text-primary' : 'text-on-surface hover:bg-surface-container-low'
+            }`}
+          >
+            {suggestion}
+          </button>
+        );
+      })}
+    </div>,
+    document.body
   ) : null;
 
   return (
@@ -204,14 +174,16 @@ export default function LocationAutocomplete({ value, onChange, placeholder = "T
         onFocus={handleFocus}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all border-surface-container-high hover:border-primary/30"
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all ${
+          error ? 'border-rose-500 bg-rose-50/50' : 'border-surface-container-high hover:border-primary/30'
+        }`}
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={isOpen}
         aria-controls="location-suggestions"
         role="combobox"
       />
-      {createPortal(dropdownContent, document.body)}
+      {dropdownContent}
     </div>
   );
 }

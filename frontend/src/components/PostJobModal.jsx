@@ -1,5 +1,8 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import CustomSelect from './CustomSelect';
+import SkillSelector from './SkillSelector';
 import api, { jobsAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import LocationSelector from '../components/LocationSelector';
@@ -327,32 +330,6 @@ const LANGUAGE_PROFICIENCY_OPTIONS = [
   { value: 'Fluent', label: 'Fluent' },
 ];
 
-// Common skills database for searchable selector
-const COMMON_SKILLS = [
-  // Programming Languages
-  'Python', 'JavaScript', 'TypeScript', 'Java', 'C#', 'C++', 'Go', 'Rust', 'PHP', 'Ruby', 'Swift', 'Kotlin', 'Scala', 'R', 'MATLAB', 'SQL', 'HTML', 'CSS', 'Bash', 'PowerShell',
-  // Frontend
-  'React', 'Vue.js', 'Angular', 'Svelte', 'Next.js', 'Nuxt.js', 'Remix', 'Tailwind CSS', 'Styled Components', 'Redux', 'Zustand', 'React Query', 'Vuex', 'Pinia', 'Webpack', 'Vite', 'ESLint', 'Prettier', 'Jest', 'Cypress', 'Playwright', 'Storybook',
-  // Backend
-  'Node.js', 'Express', 'FastAPI', 'Django', 'Flask', 'Spring Boot', 'ASP.NET Core', 'NestJS', 'Koa', 'Hapi', 'GraphQL', 'REST APIs', 'gRPC', 'WebSockets', 'Microservices', 'Serverless', 'AWS Lambda', 'Firebase',
-  // Databases
-  'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Elasticsearch', 'Cassandra', 'DynamoDB', 'Firebase', 'Supabase', 'Prisma', 'TypeORM', 'Sequelize', 'Mongoose', 'SQLAlchemy', 'Drizzle ORM',
-  // Cloud & DevOps
-  'AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Terraform', 'Ansible', 'Helm', 'Prometheus', 'Grafana', 'Datadog', 'ELK Stack', 'Jenkins', 'GitLab CI', 'GitHub Actions', 'CircleCI', 'ArgoCD', 'Flux', 'Istio', 'Linkerd',
-  // Data & ML
-  'Pandas', 'NumPy', 'Scikit-learn', 'TensorFlow', 'PyTorch', 'Keras', 'Hugging Face', 'LangChain', 'OpenAI API', 'LangGraph', 'MLflow', 'Airflow', 'dbt', 'Spark', 'Kafka', 'Flink', 'dbt', 'Snowflake', 'BigQuery', 'Looker', 'Tableau', 'Power BI',
-  // Mobile
-  'React Native', 'Flutter', 'SwiftUI', 'Jetpack Compose', 'Expo', 'Ionic', 'Capacitor', 'Xamarin',
-  // Testing & Quality
-  'Jest', 'Vitest', 'Mocha', 'Cypress', 'Playwright', 'Puppeteer', 'Supertest', 'MSW', 'ESLint', 'SonarQube', 'Codecov',
-  // Security
-  'OAuth', 'JWT', 'OIDC', 'SAML', 'Keycloak', 'Auth0', 'Firebase Auth', 'Passport.js', 'Helmet', 'CORS', 'CSP', 'OWASP',
-  // Architecture & Patterns
-  'Microservices', 'Event-Driven Architecture', 'CQRS', 'Event Sourcing', 'DDD', 'Clean Architecture', 'Hexagonal Architecture', 'SOLID', 'Design Patterns', 'TDD', 'BDD',
-  // Tools
-  'Git', 'GitHub', 'GitLab', 'Bitbucket', 'Jira', 'Confluence', 'Notion', 'Linear', 'Figma', 'Sketch', 'Adobe XD', 'Postman', 'Insomnia', 'Swagger', 'OpenAPI',
-];
-
 function SectionTitle({ icon, title, subtitle }) {
   return (
     <div className="flex items-start gap-3 mb-4">
@@ -365,165 +342,6 @@ function SectionTitle({ icon, title, subtitle }) {
   );
 }
 
-// Skill Selector Component - Searchable multi-select with proficiency
-function SkillSelector({ 
-  label, 
-  value, 
-  onChange, 
-  placeholder = 'Search skills...',
-  allowCustom = true,
-  showProficiency = false,
-  proficiencyOptions = [
-    { value: 'Beginner', label: 'Beginner' },
-    { value: 'Intermediate', label: 'Intermediate' },
-    { value: 'Advanced', label: 'Advanced' },
-    { value: 'Expert', label: 'Expert' },
-  ]
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSkills, setSelectedSkills] = useState(value || []);
-  const inputRef = useRef(null);
-  const dropdownRef = useRef(null);
-
-  // Handle selection changes
-  const handleSkillSelect = (skill) => {
-    const isSelected = selectedSkills.some(s => s.name === skill.name);
-    if (isSelected) {
-      setSelectedSkills(selectedSkills.filter(s => s.name !== skill.name));
-    } else {
-      setSelectedSkills([...selectedSkills, { name: skill.name, proficiency: 'Intermediate' }]);
-    }
-  };
-
-  const handleCustomSkillAdd = (e) => {
-    e.preventDefault();
-    const name = searchQuery.trim();
-    if (name && !selectedSkills.some(s => s.name.toLowerCase() === name.toLowerCase())) {
-      setSelectedSkills([...selectedSkills, { name, proficiency: 'Intermediate' }]);
-      setSearchQuery('');
-    }
-  };
-
-  const handleProficiencyChange = (skillName, proficiency) => {
-    setSelectedSkills(selectedSkills.map(s => 
-      s.name === skillName ? { ...s, proficiency } : s
-    ));
-  };
-
-  const handleRemove = (skillName) => {
-    setSelectedSkills(selectedSkills.filter(s => s.name !== skillName));
-  };
-
-  // Sync with parent value
-  useEffect(() => {
-    setSelectedSkills(value || []);
-  }, [value]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const filteredSkills = COMMON_SKILLS.filter(skill => 
-    skill.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
-        {label}
-      </label>
-      
-      <div className="relative">
-        <div 
-          className="flex flex-wrap gap-2 p-3 bg-surface-container-low border border-surface-container-high rounded-xl min-h-[48px] cursor-pointer"
-          onClick={() => setIsOpen(true)}
-        >
-          {selectedSkills.map((skill, index) => (
-            <span key={index} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-medium">
-              {skill.name}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  selectedSkills.filter(s => s.name !== skill.name);
-                  // This is handled by the parent via onChange
-                }}
-                className="text-on-primary-container hover:text-on-primary-container/70"
-              >
-                <span className="material-symbols-outlined text-[14px]">close</span>
-              </button>
-            </span>
-          ))}
-          
-          <input
-            ref={inputRef}
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onFocus={() => setIsOpen(true)}
-            placeholder={selectedSkills.length > 0 ? 'Add more skills...' : placeholder}
-            className="flex-1 min-w-[150px] bg-transparent border-none outline-none text-sm"
-            autoComplete="off"
-          />
-        </div>
-
-        {isOpen && (
-          <div className="absolute z-50 mt-1 w-full max-h-60 overflow-y-auto rounded-xl border border-surface-container-high bg-surface-container-lowest shadow-[0_12px_32px_-4px_rgba(20,48,34,0.18)] py-1 animate-fadeIn">
-            {searchQuery && allowCustom && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                }}
-                className="w-full px-3 py-2 text-left text-xs font-bold text-primary hover:bg-primary-container/20 flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-sm">add</span>
-                Add custom skill: &ldquo;{searchQuery}&rdquo;
-              </button>
-            )}
-            {COMMON_SKILLS
-              .filter(skill => skill.toLowerCase().includes(searchQuery.toLowerCase()))
-              .slice(0, 50)
-              .map(skill => {
-                const isSelected = selectedSkills.some(s => s.name === skill);
-                return (
-                  <button
-                    key={skill}
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                    className={`w-full px-3 py-2 text-left text-sm ${isSelected ? 'bg-primary-container text-on-primary-container' : 'text-on-surface hover:bg-surface-container'}`}
-                  >
-                    <span className="flex items-center justify-between w-full">
-                      <span>{skill}</span>
-                      {isSelected && <span className="material-symbols-outlined text-sm">check</span>}
-                    </span>
-                  </button>
-                );
-              })
-            }
-            {!searchQuery && selectedSkills.length === 0 && (
-              <div className="px-3 py-4 text-center text-[11px] text-on-surface-variant">
-                Start typing to search skills...
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
 const EMPTY_QUESTION = {
   question: '',
   type: 'text',
@@ -1296,7 +1114,7 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
     { id: 'description', label: 'Job Description & Responsibilities', validate: () => validateStep(1) },
     { id: 'compensation', label: 'Compensation & Benefits', validate: () => validateStep(2) },
     { id: 'location', label: 'Work Location & Schedule', validate: () => validateStep(3) },
-    { id: 'qualifications', label: 'Skills & Qualifications', validate: () => validateStep(3) },
+    { id: 'qualifications', label: 'Skills & Qualifications', validate: () => validateStep(4) },
     { id: 'hiring', label: 'Hiring & Recruitment', validate: () => validateStep(4) },
     { id: 'screening_eval', label: 'Screening & Evaluation', validate: () => validateStep(5) },
   ];
@@ -1777,6 +1595,8 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
         return <Step6Hiring formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} teamMembers={user?.team_members || user?.teamMembers || []} currentUser={user} />;
       case 5:
         return <Step7Screening formData={formData} setField={setField} setArrayItem={setArrayItem} removeArrayItem={removeArrayItem} errors={errors} fieldError={fieldError} inputClass={inputClass} />;
+      case 6:
+        return <Step8Review formData={formData} setField={setField} errors={errors} fieldError={fieldError} inputClass={inputClass} loading={loading} />;
       default:
         return null;
     }
@@ -1793,8 +1613,9 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-primary/70 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-surface-container-lowest w-full max-w-4xl rounded-2xl shadow-[0_24px_50px_-12px_rgba(20,48,34,0.3)] border border-surface-container-high overflow-hidden max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fadeIn">
+      <div className="fixed inset-0 bg-primary/70" />
+      <div className="relative bg-surface-container-lowest w-full max-w-4xl rounded-2xl shadow-[0_24px_50px_-12px_rgba(20,48,34,0.3)] border border-surface-container-high max-h-[92vh] flex flex-col overflow-visible">
         {/* Header */}
         <div className="bg-primary-container p-6 text-on-primary flex items-center justify-between shrink-0">
           <div>
@@ -1915,7 +1736,7 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
               </button>
             </div>
           )}
-        </div>
+    </div>
       </div>
     </div>
   );
@@ -2004,7 +1825,7 @@ function Step1({ formData, setField, errors, fieldError, inputClass }) {
           </div>
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Hiring Type *</label>
-            <CustomSelect value={formData.hiring_type} onChange={(v) => setField('hiring_type', v)} placeholder="Select hiring type" options={HIRING_TYPE_OPTIONS} error={!!errors.hiring_type} bordered />
+            <CustomSelect value={formData.hiring_type} onChange={(v) => setField('hiring_type', v)} placeholder="Select hiring type" options={HIRING_TYPE_OPTIONS} error={!!errors.hiring_type} bordered dropUp />
             {fieldError('hiring_type')}
           </div>
         </div>
@@ -2092,13 +1913,21 @@ function Step2Desc({ formData, setField, setArrayItem, removeArrayItem, errors, 
           {/* Detailed Job Description */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Detailed Job Description *</label>
-            <textarea
-              rows={8}
-              value={formData.detailed_description}
-              onChange={(e) => setField('detailed_description', e.target.value)}
-              className={inputClass(errors.detailed_description)}
-              placeholder="About the Role&#10;About the Team&#10;Responsibilities&#10;Expectations&#10;What Success Looks Like"
-            />
+            <div className="space-y-3">
+              <textarea
+                rows={8}
+                value={formData.detailed_description}
+                onChange={(e) => setField('detailed_description', e.target.value)}
+                className={inputClass(errors.detailed_description)}
+                placeholder="About the Role&#10;About the Team&#10;Responsibilities&#10;Expectations&#10;What Success Looks Like"
+              />
+              <div className="border border-surface-container-high rounded-xl p-3 bg-surface-container-lowest overflow-y-auto">
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Live Preview (Markdown)</p>
+                <div className="prose prose-sm max-w-none text-on-surface-variant">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{formData.detailed_description || '<span class="text-on-surface-variant/50">No description provided</span>'}</ReactMarkdown>
+                </div>
+              </div>
+            </div>
             {fieldError('detailed_description')}
           </div>
 
@@ -2281,11 +2110,7 @@ function Step3({ formData, setField, errors, fieldError, inputClass }) {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Displayed Range</label>
-            <input type="text" value={formData.salary_range} onChange={(e) => setField('salary_range', e.target.value)} className={inputClass()} placeholder="₹18,00,000 - ₹24,00,000" />
-          </div>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">Currency</label>
             <input type="text" maxLength={3} value={formData.salary_currency} onChange={(e) => setField('salary_currency', e.target.value.toUpperCase())} className={inputClass()} />
@@ -2922,7 +2747,6 @@ function Step7Screening({ formData, setField, setArrayItem, removeArrayItem, err
             + Add criteria
           </button>
         </div>
-      </div>
 
         {/* 4. AI Screening Configuration */}
         <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
@@ -3012,8 +2836,385 @@ function Step7Screening({ formData, setField, setArrayItem, removeArrayItem, err
                 className={inputClass()}
               />
               <p className="text-[10px] text-on-surface-variant mt-1">Supporting qualifications</p>
+            </div>
           </div>
         </div>
       </div>
-    </section>  );
+    </section>
+  );
+}
+
+// Step 8: Review & Publish
+function Step8Review({ formData, setField, errors, fieldError, inputClass, loading }) {
+  // Helper to format salary
+  const formatSalary = () => {
+    if (!formData.salary_min && !formData.salary_max) return 'Not specified';
+    const min = formData.salary_min ? Number(formData.salary_min).toLocaleString() : '';
+    const max = formData.salary_max ? Number(formData.salary_max).toLocaleString() : '';
+    const currency = formData.salary_currency || 'INR';
+    const period = formData.salary_period || 'annual';
+    if (min && max) return `${currency} ${min} - ${max} / ${period}`;
+    if (min) return `${currency} ${min}+ / ${period}`;
+    if (max) return `Up to ${currency} ${max} / ${period}`;
+    return 'Not specified';
+  };
+
+  // Helper to get work mode label
+  const getWorkModeLabel = (mode) => {
+    const modes = { onsite: 'On-site', remote: 'Remote', hybrid: 'Hybrid' };
+    return modes[mode] || mode;
+  };
+
+  // Helper to get work schedule label
+  const getWorkScheduleLabel = (schedule) => {
+    const schedules = { regular: 'Regular / Fixed', flexible: 'Flexible', shift: 'Shift-Based', rotational: 'Rotational', weekend: 'Weekend-Based' };
+    return schedules[schedule] || schedule;
+  };
+
+  // Helper to get hiring reason label
+  const getHiringReasonLabel = (reason) => {
+    const reasons = {
+      new_position: 'New Position',
+      replacement: 'Replacement',
+      business_expansion: 'Business Expansion',
+      project_requirement: 'Project Requirement',
+      seasonal_hiring: 'Seasonal Hiring',
+      other: 'Other'
+    };
+    return reasons[reason] || reason;
+  };
+
+  // Get interview pipeline stages for preview
+  const pipelineStages = formData.interview_pipeline_stages || [];
+
+  // Get screening questions for preview
+  const screeningQuestions = formData.screening_questions || [];
+
+  // Get evaluation criteria for preview
+  const evaluationCriteria = formData.evaluation_criteria || [];
+
+  // Get AI screening config for preview
+  const aiConfig = {
+    enabled: formData.ai_screening_enabled,
+    required_skills: formData.ai_required_skills,
+    experience_relevance: formData.ai_experience_relevance,
+    education_relevance: formData.ai_education_relevance,
+    project_relevance: formData.ai_project_relevance,
+    missing_qualifications: formData.ai_missing_qualifications,
+    evidence_summaries: formData.ai_evidence_summaries,
+  };
+
+  // Get match score config for preview
+  const matchConfig = {
+    required_weight: formData.match_required_weight,
+    preferred_weight: formData.match_preferred_weight,
+    supporting_weight: formData.match_supporting_weight,
+  };
+
+  return (
+    <section>
+      <div>
+        <SectionTitle
+          icon="preview"
+          title="Review & Publish"
+          subtitle="Review the complete requisition before publishing. Click Edit on any section to make changes."
+        />
+
+        {/* 1. Requisition Summary */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-4 flex items-center justify-between">
+            Requisition Summary
+            <span className="text-xs text-on-surface-variant">Complete</span>
+          </h3>
+          <div className="space-y-4">
+            {/* Basic Job Information */}
+            <div className="p-3 rounded-lg bg-surface-container-high/30">
+              <h4 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm">badge</span>
+                Basic Job Information
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+                <div><span className="text-on-surface-variant">Title:</span> <span className="font-medium">{formData.title || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Department:</span> <span className="font-medium">{formData.department || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Category:</span> <span className="font-medium">{formData.job_category || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Employment Type:</span> <span className="font-medium">{formData.job_type || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Experience Level:</span> <span className="font-medium">{formData.experience_level || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Openings:</span> <span className="font-medium">{formData.openings || 1}</span></div>
+                <div><span className="text-on-surface-variant">Priority:</span> <span className="font-medium">{formData.job_priority || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Hiring Type:</span> <span className="font-medium">{formData.hiring_type || '—'}</span></div>
+              </div>
+            </div>
+
+            {/* Job Description */}
+            <div className="mb-6">
+              <h4 className="font-bold text-sm text-on-surface mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm text-primary">description</span>
+                Job Description & Responsibilities
+              </h4>
+              <div className="prose prose-sm max-w-none text-on-surface-variant">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{formData.detailed_description || '—'}</ReactMarkdown>
+              </div>
+              {(formData.key_responsibilities || []).filter(r => r?.trim()).length > 0 && (
+                <div className="mt-4">
+                  <h4 className="font-bold text-sm text-on-surface mb-2">Key Responsibilities</h4>
+                  <ul className="list-disc list-inside space-y-1 text-sm text-on-surface-variant">
+                    {formData.key_responsibilities.filter(r => r?.trim()).map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Skills & Qualifications */}
+            <div className="p-3 rounded-lg bg-surface-container-high/30">
+              <h4 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm">school</span>
+                Skills & Qualifications
+              </h4>
+              <div className="space-y-2 text-sm">
+                <div><span className="text-on-surface-variant">Min Education:</span> <span className="font-medium">{formData.min_education || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Field of Study:</span> <span className="font-medium">{formData.field_of_study?.join(', ') || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Experience:</span> <span className="font-medium">{formData.min_experience || '—'} - {formData.max_experience || '—'} years</span></div>
+                <div><span className="text-on-surface-variant">Required Skills:</span> <span className="font-medium">{formData.required_skills?.filter(s => s?.name?.trim()).length || 0} skills</span></div>
+                <div><span className="text-on-surface-variant">Preferred Skills:</span> <span className="font-medium">{formData.preferred_skills?.filter(s => s?.name?.trim()).length || 0} skills</span></div>
+              </div>
+            </div>
+
+            {/* Compensation & Benefits */}
+            <div className="p-3 rounded-lg bg-surface-container-high/30">
+              <h4 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm">attach_money</span>
+                Compensation & Benefits
+              </h4>
+              <div className="space-y-2 text-sm">
+                <div><span className="text-on-surface-variant">Salary Range:</span> <span className="font-medium">{formatSalary()}</span></div>
+                <div><span className="text-on-surface-variant">Work Mode:</span> <span className="font-medium">{getWorkModeLabel(formData.work_mode)}</span></div>
+                <div><span className="text-on-surface-variant">Work Schedule:</span> <span className="font-medium">{getWorkScheduleLabel(formData.work_schedule)}</span></div>
+                <div><span className="text-on-surface-variant">Working Days:</span> <span className="font-medium">{formData.working_days?.join(', ') || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Working Hours:</span> <span className="font-medium">{formData.working_hours_start || '—'} - {formData.working_hours_end || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Timezone:</span> <span className="font-medium">{formData.timezone || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Relocation Support:</span> <span className="font-medium">{formData.relocation_support ? 'Yes' : 'No'}</span></div>
+                <div><span className="text-on-surface-variant">Travel:</span> <span className="font-medium">{formData.travel_requirements || '—'}</span></div>
+              </div>
+            </div>
+
+            {/* Work Location & Schedule */}
+            <div className="p-3 rounded-lg bg-surface-container-high/30">
+              <h4 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm">location_on</span>
+                Work Location & Schedule
+              </h4>
+              <div className="space-y-2 text-sm">
+                <div><span className="text-on-surface-variant">Work Mode:</span> <span className="font-medium">{getWorkModeLabel(formData.work_mode)}</span></div>
+                <div><span className="text-on-surface-variant">Country:</span> <span className="font-medium">{formData.work_country || '—'}</span></div>
+                <div><span className="text-on-surface-variant">State:</span> <span className="font-medium">{formData.work_state || '—'}</span></div>
+                <div><span className="text-on-surface-variant">City:</span> <span className="font-medium">{formData.work_city || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Office Address:</span> <span className="font-medium">{formData.office_address || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Office Attendance:</span> <span className="font-medium">{formData.office_attendance || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Work Schedule:</span> <span className="font-medium">{getWorkScheduleLabel(formData.work_schedule)}</span></div>
+                <div><span className="text-on-surface-variant">Working Days:</span> <span className="font-medium">{formData.working_days?.join(', ') || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Working Hours:</span> <span className="font-medium">{formData.working_hours_start || '—'} - {formData.working_hours_end || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Timezone:</span> <span className="font-medium">{formData.timezone || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Relocation:</span> <span className="font-medium">{formData.relocation_support ? 'Yes' : 'No'}</span></div>
+                <div><span className="text-on-surface-variant">Travel:</span> <span className="font-medium">{formData.travel_requirements || '—'}</span></div>
+              </div>
+            </div>
+
+            {/* Hiring & Recruitment */}
+            <div className="p-3 rounded-lg bg-surface-container-high/30">
+              <h4 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm">groups</span>
+                Hiring & Recruitment
+              </h4>
+              <div className="space-y-2 text-sm">
+                <div><span className="text-on-surface-variant">Hiring Manager:</span> <span className="font-medium">{formData.hiring_manager || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Recruiter:</span> <span className="font-medium">{formData.recruiter_responsible || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Application Deadline:</span> <span className="font-medium">{formData.application_deadline_none ? 'No fixed deadline' : (formData.application_deadline || '—')}</span></div>
+                <div><span className="text-on-surface-variant">Expected Joining:</span> <span className="font-medium">{formData.expected_joining_date || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Target Hiring Date:</span> <span className="font-medium">{formData.target_hiring_date || '—'}</span></div>
+                <div><span className="text-on-surface-variant">Vacancies:</span> <span className="font-medium">{formData.number_of_vacancies || 1}</span></div>
+                <div><span className="text-on-surface-variant">Hiring Reason:</span> <span className="font-medium">{getHiringReasonLabel(formData.hiring_reason)}</span></div>
+                <div><span className="text-on-surface-variant">Interview Pipeline:</span> <span className="font-medium">{formData.interview_pipeline_stages?.length || 0} stages</span></div>
+              </div>
+            </div>
+
+            {/* Screening & Evaluation */}
+            <div className="p-3 rounded-lg bg-surface-container-high/30">
+              <h4 className="font-bold text-sm text-primary mb-2 flex items-center gap-2">
+                <span className="material-symbols-outlined text-sm">psychology</span>
+                Screening & Evaluation
+              </h4>
+              <div className="space-y-2 text-sm">
+                <div><span className="text-on-surface-variant">Resume Required:</span> <span className="font-medium">{formData.resume_required ? 'Yes' : 'No'}</span></div>
+                <div><span className="text-on-surface-variant">Cover Letter:</span> <span className="font-medium">{formData.cover_letter_required ? 'Yes' : 'No'}</span></div>
+                <div><span className="text-on-surface-variant">Portfolio:</span> <span className="font-medium">{formData.portfolio_required ? 'Yes' : 'No'}</span></div>
+                <div><span className="text-on-surface-variant">Auto-Screening:</span> <span className="font-medium">{formData.auto_screening ? 'Yes' : 'No'}</span></div>
+                <div><span className="text-on-surface-variant">Min Match Threshold:</span> <span className="font-medium">{formData.min_match_threshold || '—'}%</span></div>
+                <div><span className="text-on-surface-variant">Screening Questions:</span> <span className="font-medium">{formData.screening_questions?.filter(q => q?.question?.trim()).length || 0}</span></div>
+                <div><span className="text-on-surface-variant">Evaluation Criteria:</span> <span className="font-medium">{formData.evaluation_criteria?.length || 0} criteria</span></div>
+                <div><span className="text-on-surface-variant">AI Screening:</span> <span className="font-medium">{formData.ai_screening_enabled ? 'Enabled' : 'Disabled'}</span></div>
+                <div><span className="text-on-surface-variant">Match Weights:</span> <span className="font-medium">Required {matchConfig.required_weight}% | Preferred {matchConfig.preferred_weight}% | Supporting {matchConfig.supporting_weight}%</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Job Posting Preview */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-4 flex items-center justify-between">
+            Job Posting Preview
+            <span className="text-xs text-on-surface-variant">As candidates will see it</span>
+          </h3>
+          <div className="p-4 rounded-xl border border-surface-container-high bg-surface-container-lowest overflow-y-auto">
+            <div className="space-y-4">
+              {/* Header */}
+              <div className="flex items-start gap-4 p-4 bg-primary-container/10 rounded-xl">
+                <div className="w-16 h-16 rounded-xl bg-primary text-on-primary flex items-center justify-center text-2xl font-bold">
+                  {(formData.company_name || 'Company').charAt(0).toUpperCase()}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-lg text-primary">{formData.title || 'Job Title'}</h4>
+                  <p className="text-sm text-on-surface-variant">{formData.company_name || 'Company Name'}</p>
+                  <div className="flex flex-wrap gap-3 mt-2 text-xs text-on-surface-variant">
+                    <span className="flex items-center gap-1"><span className="material-symbols-outlined text-xs">location_on</span>{formData.work_city || 'Location'}</span>
+                    <span className="flex items-center gap-1"><span className="material-symbols-outlined text-xs">schedule</span>{getWorkModeLabel(formData.work_mode)}</span>
+                    <span className="flex items-center gap-1"><span className="material-symbols-outlined text-xs">attach_money</span>{formatSalary()}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div>
+                <h4 className="font-bold text-sm text-on-surface mb-2">About the Role</h4>
+                <div className="prose prose-sm max-w-none text-on-surface-variant">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{formData.detailed_description || 'No description provided'}</ReactMarkdown>
+                </div>
+              </div>
+
+              {/* Key Responsibilities */}
+              {(formData.key_responsibilities || []).filter(r => r?.trim()).length > 0 && (
+                <div>
+                  <h4 className="font-bold text-sm text-on-surface mb-2">Key Responsibilities</h4>
+                  <ul className="list-disc list-inside space-y-1 text-sm text-on-surface-variant">
+                    {formData.key_responsibilities.filter(r => r?.trim()).map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Required Skills */}
+              {(formData.required_skills || []).filter(s => s?.name?.trim()).length > 0 && (
+                <div>
+                  <h4 className="font-bold text-sm text-on-surface mb-2">Required Skills</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {formData.required_skills.filter(s => s?.name?.trim()).map((skill, i) => (
+                      <span key={i} className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-medium">{skill.name}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Preferred Skills */}
+              {(formData.preferred_skills || []).filter(s => s?.name?.trim()).length > 0 && (
+                <div>
+                  <h4 className="font-bold text-sm text-on-surface mb-2">Preferred Skills</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {formData.preferred_skills.filter(s => s?.name?.trim()).map((skill, i) => (
+                      <span key={i} className="px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container text-xs font-medium">{skill.name}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Benefits */}
+              <div>
+                <h4 className="font-bold text-sm text-on-surface mb-2">Benefits</h4>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-medium">Health Insurance</span>
+                  <span className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-medium">Remote Work</span>
+                  <span className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-medium">Learning Budget</span>
+                  <span className="px-2.5 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-medium">Paid Leave</span>
+                </div>
+              </div>
+
+              {/* Application Deadline */}
+              <div className="pt-4 border-t border-surface-container-high">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="material-symbols-outlined text-primary">event</span>
+                  <span className="text-on-surface-variant">Application Deadline:</span>
+                  <span className="font-medium text-primary">
+                    {formData.application_deadline_none ? 'No fixed deadline' : (formData.application_deadline ? new Date(formData.application_deadline).toLocaleDateString() : 'Not set')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Apply Button Preview */}
+              <div className="pt-4">
+                <button className="w-full px-6 py-3 rounded-xl bg-primary text-on-primary font-bold text-sm flex items-center justify-center gap-2">
+                  <span className="material-symbols-outlined text-base">send</span>
+                  Apply Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Publishing Options */}
+        <div className="mb-6 p-4 rounded-xl border border-surface-container-high bg-surface-container-low">
+          <h3 className="font-bold text-sm text-on-surface mb-4">Publishing Options</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <button
+              type="button"
+              onClick={(event) => handleSubmit(event, 'draft')}
+              className="p-4 rounded-xl border-2 border-surface-container-high bg-surface-container-low hover:border-primary/50 hover:bg-surface-container transition-all text-left h-full flex flex-col"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center flex-shrink-0">
+                  <span className="material-symbols-outlined text-lg">drafts</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-sm text-on-surface">Save as Draft</h4>
+                  <p className="text-[11px] text-on-surface-variant">Save without publishing. Only visible to you and your team.</p>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={(event) => handleSubmit(event, 'pending_approval')}
+              className="p-4 rounded-xl border-2 border-primary bg-primary-container/10 hover:bg-primary-container/20 transition-all text-left h-full flex flex-col"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+                  <span className="material-symbols-outlined text-lg">pending</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-sm text-on-surface">Save as Pending Approval</h4>
+                  <p className="text-[11px] text-on-surface-variant">Submit for internal approval before publishing.</p>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={(event) => handleSubmit(event, 'published')}
+              className="p-4 rounded-xl border-2 border-primary bg-primary text-on-primary hover:bg-primary/90 transition-all text-left h-full flex flex-col"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-on-primary/10 text-on-primary flex items-center justify-center flex-shrink-0">
+                  <span className="material-symbols-outlined text-lg">publish</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-sm text-on-primary">Publish Job</h4>
+                  <p className="text-[11px] text-on-primary/80">Make the job live and start accepting applications.</p>
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
