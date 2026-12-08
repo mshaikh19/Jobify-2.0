@@ -66,13 +66,14 @@ def _fix_id(doc):
 
 
 @router.get("/unread-count")
+@router.get("/unread-total")
 async def get_unread_message_count(current_user: dict = Depends(get_current_user_ws)):
     """Return total unread messages across all conversations for the authenticated user."""
     count = 0
     cursor = db.conversations.find({"participant_ids": current_user["id"]}, {"unread_count": 1})
     async for conv in cursor:
         count += int(conv.get("unread_count", 0))
-    return {"unread_count": count}
+    return {"unread_count": count, "total_unread": count}
 
 
 @router.post("/report", status_code=status.HTTP_201_CREATED)
