@@ -455,10 +455,14 @@ async def match_talent_for_job(
             job_embedding,
             candidate_embeddings,
         )
-    except HTTPException:
+    except Exception as exc:
         if not fallback_to_lexical:
             _metrics.record_request((time.perf_counter() - started) * 1000, error=True)
-            raise
+            if isinstance(exc, HTTPException):
+                raise
+            logger.exception("Talent matching failed")
+            raise HTTPException(status_code=503, detail="Semantic matching is temporarily unavailable.") from exc
+        logger.warning("Semantic matching unavailable (%s); using lexical fallback", exc)
         used_fallback = True
         ranked = _matcher.rank_candidates_lexical_fallback(job_profile, candidates)
 
