@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import AdminLayout from './components/AdminLayout';
 import JobApplyModal from './components/JobApplyModal';
 import PostJobModal from './components/PostJobModal';
 import LandingPage from './pages/public/LandingPage';
@@ -18,6 +19,7 @@ import EmployerTeamPage from './pages/employer/EmployerTeamPage';
 import AtsPipelinePage from './pages/employer/AtsPipelinePage';
 import TalentPoolPage from './pages/employer/TalentPoolPage';
 import DataRetentionPage from './pages/admin/DataRetentionPage';
+import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import ScreeningReviewPage from './pages/employer/ScreeningReviewPage';
 import MessagesPage from './pages/messages/MessagesPage';
 import CandidateMessagesPage from './pages/candidate/CandidateMessagesPage';
@@ -654,6 +656,21 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              element={
+                <ProtectedRoute requiredRole="admin">
+                  <AdminLayout user={user} onLogout={handleLogout} />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/admin" element={<AdminDashboardPage />} />
+              <Route path="/admin/users" element={<AdminDashboardPage />} />
+              <Route path="/admin/employers" element={<AdminDashboardPage />} />
+              <Route path="/admin/health" element={<AdminDashboardPage />} />
+              <Route path="/admin/audit" element={<AdminDashboardPage />} />
+              <Route path="/admin/abuse" element={<AdminDashboardPage />} />
+              <Route path="/admin/data-retention" element={<DataRetentionPage />} />
+            </Route>
           </Routes>
         </main>
 

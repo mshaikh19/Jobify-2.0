@@ -3,7 +3,7 @@
 import csv
 import io
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
@@ -46,11 +46,39 @@ router = APIRouter(prefix="/admin", tags=["Admin Portal"])
 # User Management (existing)
 # ============================================================================
 
-@router.get("/users", response_model=List[dict])
+from typing import List, Optional, Dict, Any
+
+
+def _is_onboarding_complete(user_doc: dict) -> bool:
+    """Determine whether a user has completed onboarding."""
+    if bool(user_doc.get("onboarding_complete")):
+        return True
+
+    role = user_doc.get("role", "job_seeker")
+    has_name = bool(str(user_doc.get("full_name") or "").strip())
+    has_email = bool(str(user_doc.get("email") or "").strip())
+    has_avatar = bool(str(user_doc.get("avatar_url") or "").strip())
+
+    if role == "employer":
+        has_company = bool(str(user_doc.get("company_name") or "").strip())
+        has_contact = bool(str(user_doc.get("phone") or "").strip()) or has_email
+        return has_name and has_email and has_company and has_contact and has_avatar
+
+    # Job seeker: require core profile signals collected by onboarding.
+    has_contact = bool(str(user_doc.get("phone") or "").strip())
+    has_location = any(bool(str(user_doc.get(f) or "").strip()) for f in ["location", "city", "state", "country"])
+    has_career = bool(str(user_doc.get("career_level") or "").strip()) or bool(str(user_doc.get("experience_level") or "").strip()) or bool(str(user_doc.get("experience") or "").strip())
+    skills = user_doc.get("skills") or []
+    has_skills = isinstance(skills, list) and len(skills) > 0
+    has_education = any(bool(str(user_doc.get(f) or "").strip()) for f in ["institution_name", "degree", "education", "field_of_study"])
+    return has_name and has_email and has_contact and has_location and has_career and (has_skills or has_education) and has_avatar
+
+
+@router.get("/users", response_model=Dict[str, Any])
 async def list_users(
     role: Optional[UserRole] = Query(None),
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=100),
+    limit: int = Query(50, ge=1, le=1000),
     current_user: dict = Depends(require_roles([UserRole.ADMIN])),
 ):
     from app.core.database import db
@@ -58,13 +86,31 @@ async def list_users(
     query = {}
     if role:
         query["role"] = role.value
+    
+    # Exclude current admin from the list
+    query["_id"] = {"$ne": ObjectId(current_user["id"])}
         
+    # Get total count
+    total = await db.users.count_documents(query)
+    
+    # Get paginated users
     cursor = db.users.find(query).sort("created_at", -1).skip(skip).limit(limit)
     users = []
     async for user in cursor:
         user["id"] = str(user["_id"])
+        user.pop("_id", None)
+        # Determine active status: user must be active AND have completed onboarding
+        onboarding_done = _is_onboarding_complete(user)
+        user["is_active"] = user.get("is_active", True) and onboarding_done
+        user["onboarding_complete"] = onboarding_done
         users.append(user)
-    return users
+    
+    return {
+        "items": users,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -95,9 +141,31 @@ async def delete_user(
     return None
 
 
-# ============================================================================
-# Audit Events
-# ============================================================================
+@router.patch("/users/{user_id}/toggle-status")
+async def toggle_user_status(
+    user_id: str,
+    current_user: dict = Depends(require_roles([UserRole.ADMIN])),
+):
+    """Toggle user active/inactive status."""
+    from app.core.database import db
+    
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="Invalid User ID format")
+    
+    if ObjectId(user_id) == ObjectId(current_user["id"]):
+        raise HTTPException(status_code=400, detail="Cannot modify your own status.")
+        
+    user = await db.users.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    new_status = not user.get("is_active", True)
+    await db.users.update_one(
+        {"_id": ObjectId(user_id)},
+        {"$set": {"is_active": new_status}}
+    )
+    
+    return {"id": user_id, "is_active": new_status}
 
 @router.get("/audit", response_model=AuditEventListResponse)
 async def get_audit_events(
@@ -557,6 +625,35 @@ async def get_system_stats(
         "applications": {
             "total": total_applications
         }
+    }
+
+
+@router.get("/applications/stats")
+async def get_application_stats(
+    current_user: dict = Depends(require_roles([UserRole.ADMIN])),
+):
+    """Get application statistics with status breakdown."""
+    from app.core.database import db
+    
+    pipeline = [
+        {"$group": {"_id": "$status", "count": {"$sum": 1}}}
+    ]
+    
+    status_counts = {}
+    async for doc in db.applications.aggregate(pipeline):
+        status_counts[doc["_id"]] = doc["count"]
+    
+    total = sum(status_counts.values())
+    
+    return {
+        "total": total,
+        "applied": status_counts.get("applied", 0),
+        "screening": status_counts.get("screening", 0),
+        "interview": status_counts.get("interview", 0),
+        "offer": status_counts.get("offer", 0),
+        "hired": status_counts.get("hired", 0),
+        "rejected": status_counts.get("rejected", 0),
+        "withdrawn": status_counts.get("withdrawn", 0),
     }
 
 

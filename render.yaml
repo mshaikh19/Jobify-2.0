@@ -21,6 +21,12 @@ services:
         value: "HS256"
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "1440"
+      - key: ENVIRONMENT
+        value: "production"
+      - key: FRONTEND_URL
+        value: "https://jobify-2-0.vercel.app"
+      - key: API_BASE_URL
+        value: "https://jobify-2-0.onrender.com"
 
 databases:
   - name: jobify-db

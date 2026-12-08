@@ -102,11 +102,16 @@ def _parse_years_experience(value: Any) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
-def _job_profile_from_doc(doc: dict) -> JobProfile:
+def _job_profile_from_doc(doc: dict, search_query: Optional[str] = None) -> JobProfile:
+    # If search_query is provided, append it to description for better matching
+    description = doc.get("description", "")
+    if search_query:
+        description = f"{description}\n\nRecruiter search query: {search_query}"
+    
     return JobProfile(
         job_id=str(doc["_id"]),
         title=doc.get("title", ""),
-        description=doc.get("description", ""),
+        description=description,
         category=doc.get("category", "General"),
         requirements=doc.get("requirements") or [],
         location=doc.get("location", ""),
@@ -354,10 +359,14 @@ async def recommended_jobs(
             candidate_vector,
             job_vectors,
         )
-    except HTTPException:
+    except Exception as exc:
+        logger.exception("Semantic matching failed, falling back to lexical")
         if not fallback_to_lexical:
             _metrics.record_request((time.perf_counter() - started) * 1000, error=True)
-            raise
+            raise HTTPException(
+                status_code=503,
+                detail="Semantic matching is temporarily unavailable. Check the embedding model setup.",
+            ) from exc
         used_fallback = True
         ranked = _matcher.rank_jobs_lexical_fallback(candidate, job_profiles)
 
@@ -455,10 +464,14 @@ async def match_talent_for_job(
             job_embedding,
             candidate_embeddings,
         )
-    except HTTPException:
+    except Exception as exc:
+        logger.exception("Semantic matching failed, falling back to lexical")
         if not fallback_to_lexical:
             _metrics.record_request((time.perf_counter() - started) * 1000, error=True)
-            raise
+            raise HTTPException(
+                status_code=503,
+                detail="Semantic matching is temporarily unavailable. Check the embedding model setup.",
+            ) from exc
         used_fallback = True
         ranked = _matcher.rank_candidates_lexical_fallback(job_profile, candidates)
 

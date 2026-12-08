@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { pipelineAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
-import { formatWhen, optionsForStatus, answerText, DEFAULT_COLUMNS, screeningQuestionFor } from '../../components/employer/ats/pipelineConstants';
+import { optionsForStatus, DEFAULT_COLUMNS } from '../../components/employer/ats/pipelineConstants';
 import PipelineHeader from '../../components/employer/ats/PipelineHeader';
 import PipelineStages from '../../components/employer/ats/PipelineStages';
 import KanbanColumn from '../../components/employer/ats/KanbanColumn';
 import CollaborationModal from '../../components/employer/ats/CollaborationModal';
 
-export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatus, onApplicationUpdated }) {
+export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatus }) {
   const { showError, showSuccess } = useToast();
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('all');
   const [expandedId, setExpandedId] = useState(null);
@@ -17,7 +17,7 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
   const [scorecards, setScorecards] = useState([]);
   const [notes, setNotes] = useState([]);
   const [tasks, setTasks] = useState([]);
-  const [history, setHistory] = useState([]);
+  const [history] = useState([]);
 
   const [scCompetency, setScCompetency] = useState('Technical Depth');
   const [scRating, setScRating] = useState(4);
@@ -33,7 +33,10 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
 
   const [activeApp, setActiveApp] = useState(null);
   const [activeTab, setActiveTab] = useState('scorecards');
-  const [collabLoading, setCollabLoading] = useState(false);
+  const [collabLoading] = useState(false);
+
+  // Candidate profile modal state
+  const [viewingProfile, setViewingProfile] = useState(null);
 
   const filteredApps = applications.filter(a => {
     if (selectedRoleFilter === 'all') return true;
@@ -62,7 +65,7 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
         }
       })
       .catch(() => {});
-  }, [selectedRoleFilter, filteredApps.length]);
+  }, [selectedRoleFilter, filteredApps]);
 
   useEffect(() => {
     if (!activeApp) return undefined;
@@ -73,25 +76,18 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeApp]);
 
-  const loadCollaboration = async (app) => {
-    setActiveApp(app);
-    setCollabLoading(true);
-    try {
-      const [scRes, noteRes, taskRes, histRes] = await Promise.all([
-        pipelineAPI.getScorecards(app.id),
-        pipelineAPI.getNotes(app.id),
-        pipelineAPI.getTasks(app.id),
-        pipelineAPI.getHistory(app.id),
-      ]);
-      setScorecards(scRes.data || []);
-      setNotes(noteRes.data || []);
-      setTasks(taskRes.data || []);
-      setHistory(histRes.data || []);
-    } catch (err) {
-      showError(err.response?.data?.detail || 'Could not load collaboration details.');
-    } finally {
-      setCollabLoading(false);
-    }
+  // Close profile modal on Escape
+  useEffect(() => {
+    if (!viewingProfile) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setViewingProfile(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewingProfile]);
+
+  const handleViewProfile = (app) => {
+    setViewingProfile(app);
   };
 
   const handleStageMove = async (appId, targetStage) => {
@@ -236,9 +232,181 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
                 updatingId={updatingId}
                 handleStatusChange={handleStatusChange}
                 optionsForStatus={optionsForStatus}
+                onViewProfile={handleViewProfile}
               />
             );
           })}
+        </div>
+      )}
+
+      {/* Candidate Profile Modal */}
+      {viewingProfile && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setViewingProfile(null)}>
+          <div className="bg-surface-container-lowest rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 border border-surface-container-high shadow-xl space-y-4" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-surface-container-low pb-3">
+              <div className="flex items-start gap-3">
+                <div className="w-14 h-14 rounded-full bg-primary-container text-secondary-container font-bold text-lg flex items-center justify-center shrink-0">
+                  {viewingProfile.seeker_name.charAt(0)}
+                </div>
+                <div>
+                  <h2 className="font-headline-sm text-lg font-bold text-primary">{viewingProfile.seeker_name}</h2>
+                  <p className="text-xs text-on-surface-variant">{viewingProfile.job_title} • Stage: {viewingProfile.current_stage_name || viewingProfile.status}</p>
+                  <p className="text-xs text-on-surface-variant/70">Applied: {viewingProfile.applied_at ? new Date(viewingProfile.applied_at).toLocaleDateString() : 'N/A'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingProfile(null)}
+                className="px-3 py-1 rounded-full text-xs font-bold bg-surface-container-low hover:bg-surface-container shrink-0"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* AI Screening Section in Profile Modal */}
+            {viewingProfile.ai_screening && (
+              <div className="rounded-lg border border-surface-container-high/70 overflow-hidden bg-surface-container-low/30">
+                <div className="px-3 py-2 bg-surface-container-low font-bold text-primary flex items-center gap-2">
+                  <span className="material-symbols-outlined text-sm">psychology</span>
+                  AI Screening Summary
+                </div>
+                <div className="p-3 space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                      (viewingProfile.ai_screening.match_score || viewingProfile.ai_screening.overall_score) >= 0.8 ? 'bg-emerald-100 text-emerald-800' :
+                      (viewingProfile.ai_screening.match_score || viewingProfile.ai_screening.overall_score) >= 0.6 ? 'bg-amber-100 text-amber-800' :
+                      (viewingProfile.ai_screening.match_score || viewingProfile.ai_screening.overall_score) >= 0.4 ? 'bg-orange-100 text-orange-800' : 'bg-rose-100 text-rose-800'
+                    }`}>
+                      Match: {(viewingProfile.ai_screening.match_score || viewingProfile.ai_screening.overall_score ? Math.round((viewingProfile.ai_screening.match_score || viewingProfile.ai_screening.overall_score) * 100) : '—')}%
+                    </span>
+                    {viewingProfile.ai_screening.recommendation && (
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                        viewingProfile.ai_screening.recommendation === 'advance' ? 'bg-emerald-100 text-emerald-800' :
+                        viewingProfile.ai_screening.recommendation === 'hold' ? 'bg-amber-100 text-amber-800' :
+                        viewingProfile.ai_screening.recommendation === 'reject' ? 'bg-rose-100 text-rose-800' : 'bg-blue-100 text-blue-800'
+                      }`}>
+                        {viewingProfile.ai_screening.recommendation.charAt(0).toUpperCase() + viewingProfile.ai_screening.recommendation.slice(1)}
+                      </span>
+                    )}
+                    {viewingProfile.ai_screening.confidence && (
+                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-surface-container text-on-surface-variant">
+                        Confidence: {Math.round(viewingProfile.ai_screening.confidence * 100)}%
+                      </span>
+                    )}
+                  </div>
+                  {viewingProfile.ai_screening.observations && viewingProfile.ai_screening.observations.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-on-surface-variant">Key Observations:</p>
+                      {viewingProfile.ai_screening.observations.map((obs, idx) => (
+                        <div key={idx} className="text-xs text-on-surface/80 bg-surface-container-low p-2 rounded">
+                          <span className="font-medium text-primary">{obs.criterion}: </span>
+                          {obs.observation}
+                          {obs.evidence_quotes && obs.evidence_quotes.length > 0 && (
+                            <p className="text-[10px] text-on-surface-variant/70 italic mt-1">"{obs.evidence_quotes[0]}"</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {viewingProfile.ai_screening.unanswered_areas && viewingProfile.ai_screening.unanswered_areas.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-amber-600">Unanswered Areas:</p>
+                      {viewingProfile.ai_screening.unanswered_areas.map((area, idx) => (
+                        <div key={idx} className="text-xs text-amber-600/80 bg-amber-50 p-2 rounded">
+                          <span className="font-medium">{area.topic}: </span>
+                          {area.reason}
+                          {area.suggested_follow_up && (
+                            <p className="text-[10px] italic mt-0.5">Suggested: {area.suggested_follow_up}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {viewingProfile.ai_screening.uncertainty_areas && viewingProfile.ai_screening.uncertainty_areas.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-orange-600">Uncertainty Areas:</p>
+                      <ul className="list-disc list-inside text-xs text-on-surface-variant/80 space-y-0.5">
+                        {viewingProfile.ai_screening.uncertainty_areas.map((area, idx) => (
+                          <li key={idx}>{area}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-on-surface-variant/60 italic border-t border-surface-container-high pt-2">
+                    {viewingProfile.ai_screening.disclaimer || 'This report is AI-generated and should be reviewed by a human recruiter.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Resume & Cover Letter */}
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                {viewingProfile.resume_url && (
+                  <a
+                    href={viewingProfile.resume_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-primary text-on-primary hover:opacity-90"
+                  >
+                    <span className="material-symbols-outlined text-base">description</span>
+                    View Resume
+                  </a>
+                )}
+                {viewingProfile.cover_letter && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-surface-container-low text-on-surface hover:bg-surface-container border border-surface-container-high"
+                  >
+                    <span className="material-symbols-outlined text-base">article</span>
+                    View Cover Letter
+                  </button>
+                )}
+              </div>
+
+              {viewingProfile.cover_letter && (
+                <div className="bg-surface-container-low p-3 rounded-lg text-xs space-y-1">
+                  <p className="font-bold text-on-surface-variant">Cover Letter:</p>
+                  <p className="text-on-surface/80 whitespace-pre-wrap">{viewingProfile.cover_letter}</p>
+                </div>
+              )}
+
+              {/* Screening Answers */}
+              {viewingProfile.screening_answers && viewingProfile.screening_answers.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-on-surface-variant">Screening Answers:</p>
+                  {viewingProfile.screening_answers.map((ans, idx) => (
+                    <div key={idx} className="bg-surface-container-low p-2.5 rounded-lg text-xs space-y-0.5">
+                      <p className="font-medium text-primary">{ans.question || `Question ${idx + 1}`}</p>
+                      <p className="text-on-surface/80">{ans.answer || ans.value || 'No answer provided'}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Status History */}
+              {viewingProfile.status_history && viewingProfile.status_history.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-on-surface-variant">Status History:</p>
+                  {viewingProfile.status_history.slice().reverse().map((event, idx) => (
+                    <div key={idx} className="bg-surface-container-low p-2 rounded-lg text-xs space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-primary">{event.actor_name || 'System'}</span>
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-primary/10 text-primary">
+                          {event.event_type}
+                        </span>
+                        {event.from_stage && event.to_stage && (
+                          <span className="text-on-surface-variant/70">{event.from_stage} → {event.to_stage}</span>
+                        )}
+                      </div>
+                      {event.note && <p className="text-on-surface-variant/80">{event.note}</p>}
+                      <p className="text-[9px] text-on-surface-variant/60">{event.at ? new Date(event.at).toLocaleString() : ''}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -257,7 +425,7 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
         handleToggleTask={handleToggleTask}
         scCompetency={scCompetency} setScCompetency={setScCompetency}
         scRating={scRating} setScRating={setScRating}
-        scEvidence={scEvidence} setScEvidence={setScEvidence}
+        scEvidence={scEvidence} setScEvidence={scEvidence}
         scRec={scRec} setScRec={setScRec}
         scSummary={scSummary} setScSummary={setScSummary}
         noteText={noteText} setNoteText={setNoteText}

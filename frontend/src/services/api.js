@@ -220,6 +220,8 @@ export const adminAPI = {
   getSystemStats: () => api.get('/api/v1/admin/stats'),
   getUsers: (params = {}) => api.get('/api/v1/admin/users', { params }),
   deleteUser: (userId) => api.delete(`/api/v1/admin/users/${userId}`),
+  toggleUserStatus: (userId) => api.patch(`/api/v1/admin/users/${userId}/toggle-status`),
+  getApplicationStats: () => api.get('/api/v1/admin/applications/stats'),
 
   // Audit trail
   getAuditEvents: (params = {}) => api.get('/api/v1/admin/audit', { params }),

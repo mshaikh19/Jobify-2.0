@@ -17,6 +17,11 @@ export default function Navbar({
   const navigate = useNavigate();
   const location = useLocation();
 
+  // Admin users get a completely different layout - only sidebar (AdminLayout), no top nav
+  if (isAuthenticated && user?.role === 'admin') {
+    return null;
+  }
+
   // Job Seeker 5 Primary Pages
   const seekerNavItems = [
     { id: '/dashboard', label: 'Hub Overview', icon: 'dashboard' },
@@ -39,21 +44,22 @@ export default function Navbar({
     { id: '/employer/data-retention', label: 'Data Retention', icon: 'schedule' },
   ];
 
-  const currentNavItems = (currentRole === 'job_seeker' ? seekerNavItems : employerNavItems).filter(item => {
+  const getCurrentNavItems = () => {
     if (!isAuthenticated) {
-      if (currentRole === 'job_seeker') {
-        return item.id === '/jobs' || item.id === '/career-salary';
-      }
-      return item.id === '/employer/dashboard';
+      return currentRole === 'job_seeker' ? seekerNavItems.filter(item => item.id === '/jobs' || item.id === '/career-salary') 
+        : employerNavItems.filter(item => item.id === '/employer/dashboard');
     }
-    if (item.id === '/employer/data-retention' && user?.role !== 'admin') {
-      return false;
+    
+    if (user?.role === 'employer') {
+      return employerNavItems.filter(item => {
+        if (item.id === '/employer/screening' && user?.role !== 'employer') return false;
+        return true;
+      });
     }
-    if (item.id === '/employer/screening' && user?.role !== 'employer') {
-      return false;
-    }
-    return true;
-  });
+    return seekerNavItems;
+  };
+
+  const currentNavItems = getCurrentNavItems();
 
   const isTabActive = (itemId) => {
     if (location.pathname === itemId) return true;
@@ -74,7 +80,7 @@ export default function Navbar({
         {/* Brand Logo */}
         <div className="flex items-center gap-2.5 shrink-0">
           <button 
-            onClick={() => handleNavClick(currentRole === 'employer' ? '/employer/dashboard' : '/dashboard')}
+            onClick={() => handleNavClick(user?.role === 'employer' ? '/employer/dashboard' : '/dashboard')}
             className="flex items-center gap-2.5 text-left group focus:outline-none cursor-pointer"
           >
             <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-secondary-container shadow-[0_2px_10px_rgba(0,27,14,0.18)] group-hover:scale-105 transition-transform">
@@ -138,9 +144,6 @@ export default function Navbar({
                       localStorage.setItem('jobify_form_role', 'job_seeker');
                       localStorage.removeItem('jobify_onboarding_step');
                       localStorage.removeItem('jobify_onboarding_form');
-                      if (activeTab.startsWith('employer_') || activeTab === 'ats_pipeline' || activeTab === 'talent_pool') {
-                        setActiveTab('explore');
-                      }
                     }}
                   className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     currentRole === 'job_seeker' 
@@ -156,9 +159,6 @@ export default function Navbar({
                       localStorage.setItem('jobify_form_role', 'employer');
                       localStorage.removeItem('jobify_onboarding_step');
                       localStorage.removeItem('jobify_onboarding_form');
-                      if (activeTab === 'explore' || activeTab === 'my_applications' || activeTab === 'saved_jobs' || activeTab === 'candidate_dashboard') {
-                        setActiveTab('employer_dashboard');
-                      }
                     }}
                   className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     currentRole === 'employer' 
@@ -249,7 +249,7 @@ export default function Navbar({
           <div className="lg:hidden bg-surface-container-lowest border-b border-surface-container-high shadow-xl p-4 animate-fadeIn">
           <div className="flex items-center justify-between pb-3 mb-3 border-b border-surface-container-low">
             <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
-              {currentRole === 'job_seeker' ? 'Job Seeker Navigation' : 'Employer Navigation'}
+              {user?.role === 'job_seeker' ? 'Job Seeker Navigation' : 'Employer Navigation'}
             </span>
           </div>
 

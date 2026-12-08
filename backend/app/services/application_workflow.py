@@ -360,6 +360,7 @@ def _base_view(app: Dict[str, Any], now: datetime) -> Dict[str, Any]:
         "resume_url": app.get("resume_url"),
         "cover_letter": app.get("cover_letter"),
         "screening_answers": app.get("screening_answers") or [],
+        "ai_screening": app.get("ai_screening"),
         "applied_at": as_utc(app.get("applied_at")) or created_at,
         "created_at": created_at,
         "updated_at": as_utc(app.get("updated_at")) or created_at,
