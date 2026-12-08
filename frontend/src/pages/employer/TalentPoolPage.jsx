@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { talentAPI } from '../../services/api';
+import { talentAPI, messagesAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { getUserAvatarUrl } from '../../utils/avatar';
 import CustomSelect from '../../components/CustomSelect';
 
 export default function TalentPoolPage({ jobs = [], onNavigate }) {
   const { showError, showSuccess } = useToast();
+  const { user: currentUser } = useAuth();
   const [candidates, setCandidates] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [selectedJobId, setSelectedJobId] = useState(null);
@@ -96,9 +98,51 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
     }
   };
 
-  const handleInvite = (id) => {
-    if (invitedIds.includes(id)) return;
-    setInvitedIds([...invitedIds, id]);
+  const handleInvite = async (cand) => {
+    if (invitedIds.includes(cand.id)) return;
+    try {
+      const convRes = await messagesAPI.createConversation({
+        participant_ids: [currentUser?.id, cand.id],
+        participant_names: [currentUser?.full_name || 'You', cand.full_name || cand.name || 'Candidate'],
+        participant_roles: ['employer', 'job_seeker'],
+        company_name: currentUser?.company_name || selectedJob?.company_name,
+        role_context: selectedJob?.title,
+      });
+      const convId = convRes.data?.id || convRes.data?._id;
+      if (convId) {
+        await messagesAPI.sendMessage(convId, {
+          conversation_id: convId,
+          sender_id: currentUser?.id,
+          sender_name: currentUser?.full_name || 'You',
+          sender_role: currentUser?.role || 'employer',
+          text: `Hi ${cand.full_name || cand.name}, I'd like to invite you to discuss the ${selectedJob?.title} role at ${currentUser?.company_name || 'our company'}.`,
+        });
+      }
+      setInvitedIds((prev) => (prev.includes(cand.id) ? prev : [...prev, cand.id]));
+      showSuccess('Invitation sent');
+    } catch (err) {
+      showError(err?.response?.data?.detail || 'Could not send invitation.');
+    }
+  };
+
+  const handleChat = async (cand) => {
+    try {
+      const convRes = await messagesAPI.createConversation({
+        participant_ids: [currentUser?.id, cand.id],
+        participant_names: [currentUser?.full_name || 'You', cand.full_name || cand.name || 'Candidate'],
+        participant_roles: ['employer', 'job_seeker'],
+        company_name: currentUser?.company_name || selectedJob?.company_name,
+        role_context: selectedJob?.title,
+      });
+      const convId = convRes.data?.id || convRes.data?._id;
+      const draft = `Hi ${cand.full_name || cand.name}, I'm reaching out regarding the ${selectedJob?.title} role at ${currentUser?.company_name || 'our company'}.`;
+      const url = convId
+        ? `/employer/messages?thread=${encodeURIComponent(convId)}&draft=${encodeURIComponent(draft)}`
+        : '/employer/messages';
+      window.location.href = url;
+    } catch (err) {
+      showError(err?.response?.data?.detail || 'Could not open conversation.');
+    }
   };
 
   return (
@@ -270,12 +314,41 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
             <span className="font-label-caps text-xs uppercase text-secondary font-bold tracking-widest">
               Ranked Candidates
             </span>
-            <span className="text-xs text-on-surface-variant">{loading ? 'Loading matches...' : rankedCandidates.length + ' candidates found'}</span>
+            <span className="text-xs text-on-surface-variant inline-flex items-center gap-1.5">
+              {loading ? (
+                <>
+                  <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
+                  Loading matches…
+                </>
+              ) : (
+                `${rankedCandidates.length} candidates found`
+              )}
+            </span>
           </div>
 
           {/* Candidate Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {rankedCandidates.map(cand => {
+            {loading && rankedCandidates.length === 0 ? (
+              Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={`skeleton-${i}`}
+                  className="bg-surface-container-lowest rounded-2xl p-6 border border-surface-container-high/80 shadow-xs animate-pulse"
+                >
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-xl bg-surface-container-high shrink-0" />
+                      <div className="space-y-2">
+                        <div className="h-4 w-32 rounded bg-surface-container-high" />
+                        <div className="h-3 w-24 rounded bg-surface-container-high" />
+                      </div>
+                    </div>
+                    <div className="h-6 w-14 rounded-full bg-surface-container-high" />
+                  </div>
+                  <div className="h-3 w-full rounded bg-surface-container-high mb-2" />
+                  <div className="h-3 w-3/4 rounded bg-surface-container-high" />
+                </div>
+              ))
+            ) : rankedCandidates.map(cand => {
               const isInvited = invitedIds.includes(cand.id);
               const skills = Array.isArray(cand.skills) ? cand.skills : [];
               const score = cand.score ?? 0;
@@ -331,26 +404,36 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
                       ))}
                     </div>
                     {Array.isArray(cand.match_reasons) && cand.match_reasons.length > 0 && (
-                      <ul className="mt-3 space-y-1 text-[11px] text-on-surface-variant">
-                        {cand.match_reasons.map((reason) => (
-                          <li key={reason} className="flex items-start gap-1.5">
-                            <span className="material-symbols-outlined text-sm text-primary">check_circle</span>
-                            <span>{reason}</span>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="mt-3">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant/70 block mb-1">
+                          Why this match
+                        </span>
+                        <ul className="space-y-1 text-[11px] text-on-surface-variant">
+                          {cand.match_reasons.map((reason) => (
+                            <li key={reason} className="flex items-start gap-1.5">
+                              <span className="material-symbols-outlined text-sm text-primary">check_circle</span>
+                              <span>{reason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     )}
                     {Array.isArray(cand.evidence) && cand.evidence.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {cand.evidence.map((ev, idx) => (
-                          <span
-                            key={idx}
-                            className="px-2 py-0.5 rounded-md bg-primary/5 border border-primary/15 text-[10px] text-primary"
-                            title={ev.detail}
-                          >
-                            {ev.source}: {ev.label}
-                          </span>
-                        ))}
+                      <div className="mt-2.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant/70 block mb-1">
+                          Match evidence
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {cand.evidence.map((ev, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2 py-0.5 rounded-md bg-primary/5 border border-primary/15 text-[10px] text-primary"
+                              title={`${ev.source} — ${ev.detail}`}
+                            >
+                              {ev.label}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     )}
                     {cand.uncertainty_note && (
@@ -389,14 +472,14 @@ export default function TalentPoolPage({ jobs = [], onNavigate }) {
 
                     <div className="flex items-center gap-2">
                       <button
-                        onClick={() => onNavigate('messages')}
+                        onClick={() => handleChat(cand)}
                         className="p-2 rounded-full hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors"
                         title="Send Direct Inquiry"
                       >
                         <span className="material-symbols-outlined text-lg">chat</span>
                       </button>
                       <button
-                        onClick={() => handleInvite(cand.id)}
+                        onClick={() => handleInvite(cand)}
                         className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all ${
                           isInvited
                             ? 'bg-primary text-secondary-container'

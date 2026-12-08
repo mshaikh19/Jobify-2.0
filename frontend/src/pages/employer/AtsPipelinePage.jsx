@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { pipelineAPI } from '../../services/api';
+import { pipelineAPI, screeningAPI } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { optionsForStatus, DEFAULT_COLUMNS } from '../../components/employer/ats/pipelineConstants';
 import PipelineHeader from '../../components/employer/ats/PipelineHeader';
@@ -7,7 +7,7 @@ import PipelineStages from '../../components/employer/ats/PipelineStages';
 import KanbanColumn from '../../components/employer/ats/KanbanColumn';
 import CollaborationModal from '../../components/employer/ats/CollaborationModal';
 
-export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatus }) {
+export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatus, onNavigate }) {
   const { showError, showSuccess } = useToast();
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('all');
   const [expandedId, setExpandedId] = useState(null);
@@ -37,6 +37,21 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
 
   // Candidate profile modal state
   const [viewingProfile, setViewingProfile] = useState(null);
+  const [generatingScreening, setGeneratingScreening] = useState(null);
+
+  const handleGenerateScreening = async (applicationId) => {
+    setGeneratingScreening(applicationId);
+    try {
+      await screeningAPI.generate(applicationId);
+      showSuccess('Screening report ready');
+      setViewingProfile(null);
+      onNavigate?.('/employer/screening');
+    } catch (err) {
+      showError(err?.response?.data?.detail || 'Failed to generate screening report');
+    } finally {
+      setGeneratingScreening(null);
+    }
+  };
 
   const filteredApps = applications.filter(a => {
     if (selectedRoleFilter === 'all') return true;
@@ -177,7 +192,7 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
   };
 
   return (
-    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
+    <div className="w-full pt-24 pb-16 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-[1800px] mx-auto space-y-6">
       <PipelineHeader
         applications={applications}
         uniqueRoles={uniqueRoles}
@@ -214,7 +229,7 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4 items-start">
+        <div className="grid grid-flow-col auto-cols-[minmax(290px,1fr)] gap-4 items-start overflow-x-auto pb-4 -mx-1 px-1">
           {stages.map(col => {
             const colApps = filteredApps.filter(a => a.status === col.key);
             return (
@@ -260,6 +275,32 @@ export default function AtsPipelinePage({ applications, jobs = [], onUpdateStatu
                 className="px-3 py-1 rounded-full text-xs font-bold bg-surface-container-low hover:bg-surface-container shrink-0"
               >
                 Close
+              </button>
+            </div>
+
+            {/* AI Screening Action */}
+            <div className="rounded-lg border border-surface-container-high/70 bg-surface-container-low/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-bold text-primary text-sm flex items-center gap-2">
+                  <span className="material-symbols-outlined text-base">psychology</span>
+                  AI Screening Report
+                </p>
+                <p className="text-[11px] text-on-surface-variant mt-0.5">
+                  Evaluate this candidate&apos;s screening answers against the job requirements, then review the result.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleGenerateScreening(viewingProfile.id || viewingProfile.application_id)}
+                disabled={generatingScreening === (viewingProfile.id || viewingProfile.application_id)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-primary text-on-primary text-xs font-bold hover:bg-primary/90 transition-colors disabled:opacity-60 shrink-0"
+              >
+                <span className="material-symbols-outlined text-sm">
+                  {generatingScreening === (viewingProfile.id || viewingProfile.application_id) ? 'hourglass_top' : 'auto_awesome'}
+                </span>
+                {generatingScreening === (viewingProfile.id || viewingProfile.application_id)
+                  ? 'Generating…'
+                  : 'Run AI screening'}
               </button>
             </div>
 

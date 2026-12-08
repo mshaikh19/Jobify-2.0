@@ -10,12 +10,13 @@ import AuthCallbackPage from './pages/auth/AuthCallbackPage';
 import OnboardingPage from './pages/Onboarding/OnboardingPage';
 import ExploreJobsPage from './pages/jobs/ExploreJobsPage';
 import SavedJobsPage from './pages/jobs/SavedJobsPage';
-import CareerSalaryPage from './pages/career/CareerSalaryPage';
 import MyApplicationsPage from './pages/candidate/MyApplicationsPage';
 import CandidateDashboardPage from './pages/candidate/CandidateDashboardPage';
+import ProfilePage from './pages/candidate/ProfilePage';
 import EmployerDashboardPage from './pages/employer/EmployerDashboardPage';
 import EmployerJobsPage from './pages/employer/EmployerJobsPage';
 import EmployerTeamPage from './pages/employer/EmployerTeamPage';
+import EmployerCompanyProfilePage from './pages/employer/EmployerCompanyProfilePage';
 import AtsPipelinePage from './pages/employer/AtsPipelinePage';
 import TalentPoolPage from './pages/employer/TalentPoolPage';
 import DataRetentionPage from './pages/admin/DataRetentionPage';
@@ -24,7 +25,6 @@ import ScreeningReviewPage from './pages/employer/ScreeningReviewPage';
 import MessagesPage from './pages/messages/MessagesPage';
 import CandidateMessagesPage from './pages/candidate/CandidateMessagesPage';
 import ApplicationsTrackerPage from './pages/candidate/ApplicationsTrackerPage';
-import SalaryIntelligencePage from './pages/career/SalaryIntelligencePage';
 import { ToastProvider } from './context/ToastContext';
 import { authAPI, jobsAPI, applicationsAPI, savedJobsAPI } from './services/api';
 import { DEFAULT_JOB_SEARCH, EMPTY_PAGINATION, buildJobSearchParams } from './utils/jobSearch';
@@ -92,9 +92,14 @@ function SaveTemplateModal({ job, onClose, onSave }) {
   );
 }
 
+function homeForRole(role) {
+  if (role === 'admin') return '/admin';
+  if (role === 'employer') return '/employer/dashboard';
+  return '/dashboard';
+}
+
 function ProtectedRoute({ children, requiredRole, redirectTo = '/auth' }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const token = localStorage.getItem('jobify_token');
   const user = JSON.parse(localStorage.getItem('jobify_user') || 'null');
   
@@ -102,15 +107,16 @@ function ProtectedRoute({ children, requiredRole, redirectTo = '/auth' }) {
     return <Navigate to={redirectTo} state={{ from: location }} replace />;
   }
   if (requiredRole && user.role !== requiredRole) {
-    return <Navigate to={user.role === 'employer' ? '/employer/dashboard' : '/dashboard'} replace />;
+    return <Navigate to={homeForRole(user.role)} replace />;
   }
   return children;
 }
 
 function PublicRoute({ children }) {
   const token = localStorage.getItem('jobify_token');
+  const user = JSON.parse(localStorage.getItem('jobify_user') || 'null');
   if (token) {
-    return <Navigate to='/dashboard' replace />;
+    return <Navigate to={homeForRole(user?.role)} replace />;
   }
   return children;
 }
@@ -240,6 +246,12 @@ export default function App() {
 
   // Fetch all dashboard data from backend based on role
   const fetchDashboardData = async (role) => {
+    // Admin screens load their own aggregates; the candidate/employer
+    // dashboard feeds must not run (they would 403 for an admin).
+    if (role === 'admin') {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       if (role === 'employer') {
@@ -470,13 +482,12 @@ export default function App() {
       'landing': '/',
       'explore': '/jobs',
       'saved_jobs': '/saved-jobs',
-      'career_salary': '/career-salary',
       'candidate_dashboard': '/dashboard',
       'my_applications': '/my-applications',
       'applications_tracker': '/applications',
-      'salary_intelligence': '/salary-intelligence',
       'employer_dashboard': '/employer/dashboard',
       'employer_jobs': '/employer/jobs',
+      'employer_profile': '/employer/profile',
       'ats_pipeline': '/employer/ats',
       'talent_pool': '/employer/talent',
       'screening_review': '/employer/screening',
@@ -561,6 +572,21 @@ export default function App() {
               }
             />
             <Route
+              path="/profile"
+              element={
+                <ProtectedRoute requiredRole="job_seeker">
+                  <ProfilePage
+                    user={user}
+                    onNavigate={onNavigate}
+                    onUpdateUser={(updatedUser) => {
+                      setUser(updatedUser);
+                      localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
+                    }}
+                  />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/jobs"
               element={
                 <ProtectedRoute requiredRole="job_seeker">
@@ -620,22 +646,6 @@ export default function App() {
               }
             />
             <Route
-              path="/career-salary"
-              element={
-                <ProtectedRoute requiredRole="job_seeker">
-                  <CareerSalaryPage onNavigate={onNavigate} />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/salary-intelligence"
-              element={
-                <ProtectedRoute requiredRole="job_seeker">
-                  <SalaryIntelligencePage onNavigate={onNavigate} />
-                </ProtectedRoute>
-              }
-            />
-            <Route
               path="/messages"
               element={
                 <ProtectedRoute requiredRole="job_seeker">
@@ -676,6 +686,14 @@ export default function App() {
                     onOpenPostJob={() => setIsPostJobOpen(true)}
                     onNavigate={onNavigate}
                   />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/employer/profile"
+              element={
+                <ProtectedRoute requiredRole="employer">
+                  <EmployerCompanyProfilePage onNavigate={onNavigate} />
                 </ProtectedRoute>
               }
             />
@@ -752,7 +770,7 @@ export default function App() {
               <Route path="/admin/health" element={<AdminDashboardPage />} />
               <Route path="/admin/audit" element={<AdminDashboardPage />} />
               <Route path="/admin/abuse" element={<AdminDashboardPage />} />
-              <Route path="/admin/data-retention" element={<DataRetentionPage />} />
+              <Route path="/admin/data-retention" element={<DataRetentionPage embedded />} />
             </Route>
           </Routes>
         </main>

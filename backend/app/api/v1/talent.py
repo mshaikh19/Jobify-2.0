@@ -73,6 +73,8 @@ _JOB_PROJECTION = {
     "description": 1,
     "category": 1,
     "requirements": 1,
+    "must_have_skills": 1,
+    "nice_to_have_skills": 1,
     "location": 1,
     "job_type": 1,
     "seniority": 1,
@@ -108,12 +110,13 @@ def _job_profile_from_doc(doc: dict, search_query: Optional[str] = None) -> JobP
     if search_query:
         description = f"{description}\n\nRecruiter search query: {search_query}"
     
+    requirements = doc.get("requirements") or list(doc.get("must_have_skills") or []) + list(doc.get("nice_to_have_skills") or [])
     return JobProfile(
         job_id=str(doc["_id"]),
         title=doc.get("title", ""),
         description=description,
         category=doc.get("category", "General"),
-        requirements=doc.get("requirements") or [],
+        requirements=requirements,
         location=doc.get("location", ""),
         employer_id=str(doc.get("employer_id", "")),
         must_have_skills=doc.get("must_have_skills") or [],

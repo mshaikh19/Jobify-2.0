@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '../../context/ToastContext';
-import { adminAPI, jobsAPI, applicationsAPI } from '../../services/api';
+import { adminAPI } from '../../services/api';
 import {
   Chart as ChartJS,
   ArcElement,
@@ -168,8 +168,8 @@ function AdminDashboardContent() {
   const [systemStats, setSystemStats] = useState({
     users: { total: 0, job_seekers: 0, employers: 0, admins: 0 },
     jobs: { total: 0, active: 0, closed: 0, draft: 0, paused: 0 },
-    applications: { total: 0, applied: 0, screening: 0, interview: 0, offer: 0, hired: 0, rejected: 0, withdrawn: 0 },
-    screening: { total: 0, completed: 0, pending: 0, avgScore: 0 },
+    applications: { total: 0, applied: 0, reviewed: 0, interviewing: 0, accepted: 0, rejected: 0, withdrawn: 0 },
+    screening: { total: 0, completed: 0, pending: 0, failed: 0, overridden: 0, avgScore: 0 },
   });
 
   const [users, setUsers] = useState([]);
@@ -194,69 +194,58 @@ function AdminDashboardContent() {
   const [abuseReports, setAbuseReports] = useState([]);
   const [abuseLoading, setAbuseLoading] = useState(true);
 
-  const [jobsData, setJobsData] = useState([]);
-  const [applicationsData, setApplicationsData] = useState([]);
-
   const [deleteModal, setDeleteModal] = useState({ open: false, user: null });
 
-  // Fetch all system stats from multiple endpoints
+  // Fetch platform-wide stats from dedicated admin aggregates.
   const fetchSystemStats = useCallback(async () => {
     try {
-      const [statsRes, usersRes, jobsRes, appsStatsRes, screeningRes] = await Promise.all([
+      const [statsRes, appsStatsRes, screeningRes] = await Promise.all([
         adminAPI.getSystemStats(),
-        adminAPI.getUsers({ limit: 1000 }), // Get more users for stats
-        jobsAPI.list({ limit: 500 }), // Get all jobs for stats
-        adminAPI.getApplicationStats(), // Get ALL application stats from admin endpoint
+        adminAPI.getApplicationStats(),
         adminAPI.getScreeningReportStats(),
       ]);
 
-      const usersData = Array.isArray(usersRes.data?.items) ? usersRes.data.items : Array.isArray(usersRes.data) ? usersRes.data : [];
-      const jobsData = Array.isArray(jobsRes.data?.items) ? jobsRes.data.items : Array.isArray(jobsRes.data) ? jobsRes.data : [];
+      const stats = statsRes.data || {};
       const appsStats = appsStatsRes.data || {};
       const screeningData = screeningRes.data || {};
 
-      // Calculate user stats
       const userStats = {
-        total: usersData.length,
-        job_seekers: usersData.filter(u => u.role === 'job_seeker').length,
-        employers: usersData.filter(u => u.role === 'employer').length,
-        admins: usersData.filter(u => u.role === 'admin').length,
+        total: stats.users?.total || 0,
+        job_seekers: stats.users?.job_seekers || 0,
+        employers: stats.users?.employers || 0,
+        admins: stats.users?.admins || 0,
       };
 
-      // Calculate job stats
       const jobStats = {
-        total: jobsData.length,
-        active: jobsData.filter(j => j.status === 'active' || j.status === 'published').length,
-        closed: jobsData.filter(j => j.status === 'closed').length,
-        draft: jobsData.filter(j => j.status === 'draft').length,
-        paused: jobsData.filter(j => j.status === 'paused').length,
+        total: stats.jobs?.total || 0,
+        active: stats.jobs?.active || 0,
+        closed: stats.jobs?.closed || 0,
+        draft: stats.jobs?.draft || 0,
+        paused: stats.jobs?.paused || 0,
       };
 
       // Application stats from admin endpoint (all system applications)
       const appStats = {
         total: appsStats.total || 0,
         applied: appsStats.applied || 0,
-        screening: appsStats.screening || 0,
-        interview: appsStats.interview || 0,
-        offer: appsStats.offer || 0,
-        hired: appsStats.hired || 0,
+        reviewed: appsStats.reviewed || 0,
+        interviewing: appsStats.interviewing || 0,
+        accepted: appsStats.accepted || 0,
         rejected: appsStats.rejected || 0,
         withdrawn: appsStats.withdrawn || 0,
       };
 
-      // Calculate screening stats
+      // Screening stats come back as percentages; the UI renders fractions.
       const screeningStats = {
         total: screeningData.total_reports || 0,
-        completed: screeningData.active_reports || 0,
-        pending: screeningData.expired_reports || 0,
-        avgScore: screeningData.avg_score || 0,
+        completed: screeningData.completed_reports || 0,
+        pending: screeningData.pending_reports || 0,
+        failed: screeningData.failed_reports || 0,
+        overridden: screeningData.overridden_reports || 0,
+        avgScore: (screeningData.avg_score || 0) / 100,
       };
 
       setSystemStats({ users: userStats, jobs: jobStats, applications: appStats, screening: screeningStats });
-      setUsers(usersData);
-      setUsersTotal(usersRes.data?.total || usersData.length);
-      setJobsData(jobsData);
-      setApplicationsData([]);
     } catch (err) {
       console.error('Failed to fetch system stats:', err);
     }
@@ -281,30 +270,19 @@ function AdminDashboardContent() {
   const fetchEmployers = useCallback(async () => {
     setEmployersLoading(true);
     try {
-      // Get employers and their job counts
-      const [usersRes, jobsRes] = await Promise.all([
-        adminAPI.getUsers({ role: 'employer', ...employersParams }),
-        jobsAPI.list({ limit: 500 }), // Get all jobs for counting
-      ]);
-      
-      const employerUsers = usersRes.data?.items || usersRes.data || [];
-      const jobs = jobsRes.data?.items || jobsRes.data || [];
-      
-      // Calculate team size and job counts per employer
-      const enriched = employerUsers.map(emp => {
-        const employerJobs = jobs.filter(j => j.employer_id === emp.id);
-        const activeJobs = employerJobs.filter(j => j.status === 'active' || j.status === 'published');
-        return {
-          ...emp,
-          company_name: emp.company_name || emp.full_name || 'Unnamed Company',
-          teamSize: 0, // Would need team members API
-          jobsCount: employerJobs.length,
-          activeJobsCount: activeJobs.length,
-        };
-      });
-      
+      const res = await adminAPI.getEmployers(employersParams);
+      const employerUsers = res.data?.items || [];
+
+      const enriched = employerUsers.map(emp => ({
+        ...emp,
+        company_name: emp.company_name || emp.full_name || 'Unnamed Company',
+        teamSize: 0, // Team membership lives behind the employer team API.
+        jobsCount: emp.jobs_count || 0,
+        activeJobsCount: emp.active_jobs_count || 0,
+      }));
+
       setEmployers(enriched);
-      setEmployersTotal(usersRes.data?.total || employerUsers.length);
+      setEmployersTotal(res.data?.total || employerUsers.length);
     } catch (err) {
       showError('Failed to load employers');
       console.error(err);
@@ -430,10 +408,9 @@ function AdminDashboardContent() {
   const getApplicationStatusColor = (status) => {
     const colors = {
       applied: 'sky',
-      screening: 'amber',
-      interview: 'purple',
-      offer: 'emerald',
-      hired: 'emerald',
+      reviewed: 'amber',
+      interviewing: 'purple',
+      accepted: 'emerald',
       rejected: 'rose',
       withdrawn: 'gray',
     };
@@ -478,7 +455,7 @@ function AdminDashboardContent() {
           <StatCard
             label="Applications"
             value={formatNumber(a.total)}
-            hint={`${a.applied} applied · ${a.interview} interviewing · ${a.hired} hired`}
+            hint={`${a.applied} applied · ${a.interviewing} interviewing · ${a.accepted} accepted`}
             icon="assignment"
             tone="sky"
           />
@@ -534,9 +511,9 @@ function AdminDashboardContent() {
             />
             <div className="h-64">
               <BarChart
-                key={`bar-${a.applied}-${a.screening}-${a.interview}-${a.offer}-${a.hired}-${a.rejected}`}
-                data={[a.applied, a.screening, a.interview, a.offer, a.hired, a.rejected]}
-                labels={['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected']}
+                key={`bar-${a.applied}-${a.reviewed}-${a.interviewing}-${a.accepted}-${a.rejected}-${a.withdrawn}`}
+                data={[a.applied, a.reviewed, a.interviewing, a.accepted, a.rejected, a.withdrawn]}
+                labels={['Applied', 'Reviewed', 'Interviewing', 'Accepted', 'Rejected', 'Withdrawn']}
                 color="#3b82f6"
                 height={280}
               />
@@ -659,16 +636,20 @@ function AdminDashboardContent() {
                 <span className="font-bold text-primary">{formatNumber(s.total)}</span>
               </div>
               <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low">
-                <span className="text-sm text-on-surface-variant">Active</span>
+                <span className="text-sm text-on-surface-variant">Completed</span>
                 <span className="font-bold text-emerald-600">{formatNumber(s.completed)}</span>
               </div>
               <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low">
-                <span className="text-sm text-on-surface-variant">Expired</span>
-                <span className="font-bold text-rose-600">{formatNumber(s.pending)}</span>
+                <span className="text-sm text-on-surface-variant">Pending</span>
+                <span className="font-bold text-amber-600">{formatNumber(s.pending)}</span>
+              </div>
+              <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low">
+                <span className="text-sm text-on-surface-variant">Failed</span>
+                <span className="font-bold text-rose-600">{formatNumber(s.failed)}</span>
               </div>
               <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low">
                 <span className="text-sm text-on-surface-variant">Avg Score</span>
-                <span className="font-bold text-amber-600">{s.avgScore ? Math.round(s.avgScore * 100) + '%' : '—'}</span>
+                <span className="font-bold text-primary">{s.avgScore ? Math.round(s.avgScore * 100) + '%' : '—'}</span>
               </div>
             </div>
           </Card>

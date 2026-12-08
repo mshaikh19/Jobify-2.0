@@ -96,6 +96,10 @@ class AIScreeningReport(BaseModel):
     candidate_id: str
     status: ScreeningReportStatus = ScreeningReportStatus.PENDING
     trigger: ScreeningTrigger = ScreeningTrigger.APPLICATION_SUBMITTED
+    reviewed_at: Optional[datetime] = None
+    reviewed_by: Optional[str] = None
+    review_outcome: Optional[Literal["approved", "rejected", "overridden"]] = None
+    review_notes: Optional[str] = None
     ai_model_config: AIModelConfig = Field(default_factory=AIModelConfig)
     prompt_version: str = "1.0"
     prompt_hash: Optional[str] = None
@@ -130,6 +134,7 @@ class ScreeningReportHistoryEntry(BaseModel):
     """History entry for report regeneration."""
     id: str = Field(default_factory=lambda: uuid4().hex[:12])
     report_id: str
+    application_id: Optional[str] = None
     action: Literal["generated", "regenerated", "overridden", "error_reported"]
     performed_by: str
     performed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -159,7 +164,7 @@ class ScreeningRegenerateRequest(BaseModel):
 class ScreeningOverrideRequest(BaseModel):
     """Request to override a screening report."""
     application_id: str
-    overridden_fields: Dict[str, Any]
+    overridden_fields: Dict[str, Any] = Field(default_factory=dict)
     notes: Optional[str] = None
 
 

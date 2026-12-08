@@ -215,16 +215,25 @@ export const aiAPI = {
   suggestSkills: (data) => api.post('/api/v1/ai/suggest-skills', data),
 };
 
+// Drop empty filters so FastAPI enums/booleans are not sent an empty string.
+const cleanParams = (params = {}) =>
+  Object.fromEntries(
+    Object.entries(params).filter(
+      ([, value]) => value !== '' && value !== null && value !== undefined
+    )
+  );
+
 export const adminAPI = {
   // Platform overview
   getSystemStats: () => api.get('/api/v1/admin/stats'),
-  getUsers: (params = {}) => api.get('/api/v1/admin/users', { params }),
+  getUsers: (params = {}) => api.get('/api/v1/admin/users', { params: cleanParams(params) }),
+  getEmployers: (params = {}) => api.get('/api/v1/admin/employers', { params: cleanParams(params) }),
   deleteUser: (userId) => api.delete(`/api/v1/admin/users/${userId}`),
   toggleUserStatus: (userId) => api.patch(`/api/v1/admin/users/${userId}/toggle-status`),
   getApplicationStats: () => api.get('/api/v1/admin/applications/stats'),
 
   // Audit trail
-  getAuditEvents: (params = {}) => api.get('/api/v1/admin/audit', { params }),
+  getAuditEvents: (params = {}) => api.get('/api/v1/admin/audit', { params: cleanParams(params) }),
   getAuditEvent: (eventId) => api.get(`/api/v1/admin/audit/${eventId}`),
   getResourceAudit: (resourceType, resourceId, params = {}) =>
     api.get(`/api/v1/admin/audit/resource/${resourceType}/${resourceId}`, { params }),
@@ -248,7 +257,7 @@ export const adminAPI = {
   rebuildIndexes: () => api.post('/api/v1/admin/indexes/rebuild'),
 
   // Abuse reports
-  getAbuseReports: (params = {}) => api.get('/api/v1/admin/abuse-reports', { params }),
+  getAbuseReports: (params = {}) => api.get('/api/v1/admin/abuse-reports', { params: cleanParams(params) }),
   getAbuseReport: (reportId) => api.get(`/api/v1/admin/abuse-reports/${reportId}`),
   getAbuseReportStats: () => api.get('/api/v1/admin/abuse-reports/stats'),
   updateAbuseReport: (reportId, data) =>

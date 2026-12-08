@@ -46,7 +46,7 @@ from app.schemas.screening import (
 # Default model configuration
 DEFAULT_MODEL_CONFIG = AIModelConfig(
     provider="google",
-    model_name="gemini-1.5-flash",
+    model_name="gemini-3.5-flash-lite",
     temperature=0.1,
     max_tokens=2048,
     timeout_seconds=30,
@@ -59,6 +59,7 @@ PROMPT_VERSION = "1.2"
 
 # Cost tracking (approximate)
 COST_PER_1K_TOKENS = {
+    "gemini-3.5-flash-lite": {"input": 0.000075, "output": 0.0003},
     "gemini-1.5-flash": {"input": 0.000075, "output": 0.0003},
     "gemini-1.5-pro": {"input": 0.000125, "output": 0.0005},
     "gemini-2.0-flash": {"input": 0.000075, "output": 0.0003},
@@ -206,18 +207,42 @@ class ScreeningLLMClient:
     def _get_client(self):
         if self._client is not None:
             return self._client
-        
-        api_key = os.getenv("GEMINI_API_KEY", "")
+
+        api_key = os.getenv("GEMINI_API_KEY", "") or getattr(settings, "GEMINI_API_KEY", "")
         service_account_path = os.getenv("GEMINI_SERVICE_ACCOUNT_PATH", "")
-        
+
         try:
+            # An AI Studio API key is the simplest path and works with the
+            # google-genai SDK directly. Prefer it over a service account,
+            # which requires Vertex AI to be enabled for the project.
+            if api_key:
+                return genai.Client(api_key=api_key)
+
             if service_account_path and os.path.exists(service_account_path):
-                client = genai.Client.from_service_account_json(service_account_path)
-            elif api_key:
-                client = genai.Client(api_key=api_key)
-            else:
-                raise ValueError("No GEMINI_API_KEY or GEMINI_SERVICE_ACCOUNT_PATH configured")
-            return client
+                from google.oauth2 import service_account
+
+                with open(service_account_path, encoding="utf-8") as fh:
+                    account_info = json.load(fh)
+
+                credentials = service_account.Credentials.from_service_account_file(
+                    service_account_path,
+                    scopes=["https://www.googleapis.com/auth/cloud-platform"],
+                )
+                project = (
+                    os.getenv("GOOGLE_CLOUD_PROJECT")
+                    or account_info.get("project_id")
+                )
+                location = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+                return genai.Client(
+                    vertexai=True,
+                    project=project,
+                    location=location,
+                    credentials=credentials,
+                )
+
+            raise ValueError(
+                "No GEMINI_API_KEY or GEMINI_SERVICE_ACCOUNT_PATH configured"
+            )
         except Exception as e:
             raise ValueError(f"Failed to initialize LLM client: {e}")
     
@@ -442,9 +467,10 @@ class ScreeningService:
             job_id=job_id,
             candidate_id=candidate_id,
             status=ScreeningReportStatus.COMPLETED if metadata.get("model") != "fallback" else ScreeningReportStatus.FAILED,
-            model_config=AIModelConfig(
+            trigger=trigger,
+            ai_model_config=AIModelConfig(
                 provider="google",
-                model_name=metadata.get("model", "gemini-1.5-flash"),
+                model_name=metadata.get("model", "gemini-3.5-flash-lite"),
                 temperature=0.1,
                 max_tokens=2048,
                 timeout_seconds=30,
@@ -466,7 +492,7 @@ class ScreeningService:
                 "cost_usd": metadata.get("cost_usd", 0.0),
                 "tokens_input": metadata.get("tokens_input", 0),
                 "tokens_output": metadata.get("tokens_output", 0),
-                "model": metadata.get("model", "gemini-1.5-flash"),
+                "model": metadata.get("model", "gemini-3.5-flash-lite"),
                 "fallback": metadata.get("model") == "fallback",
                 "error": metadata.get("error"),
             }
@@ -649,20 +675,38 @@ class ScreeningService:
 # ============================================================================
 
 async def save_screening_report(report: AIScreeningReport) -> str:
-    """Save screening report to database."""
+    """Upsert a screening report without ever mutating MongoDB's ``_id``.
+
+    The report is keyed by ``application_id``. Regenerating or overriding must
+    update the existing document in place, so ``created_at`` and ``_id`` are
+    only written on insert.
+    """
+    now = datetime.now(timezone.utc)
     doc = report.model_dump()
-    doc["_id"] = ObjectId()
-    doc["created_at"] = datetime.now(timezone.utc)
-    doc["updated_at"] = datetime.now(timezone.utc)
+    doc.pop("_id", None)
+    for review_key in ("review_outcome", "review_notes", "reviewed_at", "reviewed_by"):
+        if doc.get(review_key) is None:
+            doc.pop(review_key, None)
+    doc["updated_at"] = now
     # Retention: 2 years from creation
-    doc["retention_until"] = datetime.now(timezone.utc) + timedelta(days=730)
-    
-    result = await db.screening_reports.update_one(
+    doc["retention_until"] = now + timedelta(days=730)
+
+    await db.screening_reports.update_one(
         {"application_id": report.application_id},
-        {"$set": doc},
-        upsert=True
+        {
+            "$set": doc,
+            "$setOnInsert": {"_id": ObjectId(), "created_at": now},
+            # A fresh screening result must be reviewed again.
+            "$unset": {
+                "review_outcome": "",
+                "review_notes": "",
+                "reviewed_at": "",
+                "reviewed_by": "",
+            },
+        },
+        upsert=True,
     )
-    
+
     return report.id
 
 
@@ -687,11 +731,15 @@ async def save_report_override(
         raise ValueError(f"Screening report for application {application_id} not found")
     
     # Create history entry
+    changes = dict(overridden_fields)
+    if notes:
+        changes["notes"] = notes
     history_entry = ScreeningReportHistoryEntry(
         report_id=report.id,
+        application_id=application_id,
         action="overridden",
         performed_by=overridden_by,
-        changes=overridden_fields,
+        changes=changes,
     )
     
     # Save history
@@ -703,17 +751,35 @@ async def save_report_override(
             setattr(report, key, value)
     
     report.status = ScreeningReportStatus.OVERRIDDEN
-    report.updated_at = datetime.now(timezone.utc)
-    
-    # Save updated report
+
+    # ``save_screening_report`` stamps ``updated_at`` on the stored document.
     await save_screening_report(report)
-    
+
+    # Record who reviewed it so it drops out of the pending queue.
+    reviewed_at = datetime.now(timezone.utc)
+    await db.screening_reports.update_one(
+        {"application_id": application_id},
+        {
+            "$set": {
+                "review_outcome": "overridden",
+                "review_notes": notes,
+                "reviewed_at": reviewed_at,
+                "reviewed_by": overridden_by,
+            }
+        },
+    )
+    report.review_outcome = "overridden"
+    report.review_notes = notes
+    report.reviewed_at = reviewed_at
+    report.reviewed_by = overridden_by
+
     return report
 
 
 async def regenerate_report(
     application_id: str,
     reason: Optional[str] = None,
+    performed_by: Optional[str] = None,
 ) -> AIScreeningReport:
     """Regenerate a screening report with the same inputs."""
     # Fetch existing report to get original parameters
@@ -755,11 +821,17 @@ async def regenerate_report(
         trigger=ScreeningTrigger.REGENERATE,
     )
     
+    # Keep a stable report id so history and overrides stay linked across
+    # regenerations, then persist the refreshed evaluation.
+    new_report.id = report.id
+    await save_screening_report(new_report)
+
     # Create history entry
     history_entry = ScreeningReportHistoryEntry(
         report_id=new_report.id,
+        application_id=application_id,
         action="regenerated",
-        performed_by=reason or "system",
+        performed_by=performed_by or "system",
         changes={"reason": reason} if reason else {},
     )
     await db.screening_report_history.insert_one(history_entry.model_dump())
@@ -798,7 +870,15 @@ async def report_error(
 
 async def get_screening_history(application_id: str) -> List[Dict[str, Any]]:
     """Get the history of a screening report (generations, regenerations, overrides)."""
-    cursor = db.screening_report_history.find({"application_id": application_id}).sort("performed_at", -1)
+    report = await db.screening_reports.find_one(
+        {"application_id": application_id}, {"id": 1}
+    )
+    report_id = report.get("id") if report else None
+    clauses: List[Dict[str, Any]] = [{"application_id": application_id}]
+    if report_id:
+        clauses.append({"report_id": report_id})
+
+    cursor = db.screening_report_history.find({"$or": clauses}).sort("performed_at", -1)
     history = []
     async for doc in cursor:
         doc.pop("_id", None)
@@ -811,87 +891,186 @@ async def get_review_queue(
     status: Optional[str] = None,
     limit: int = 20,
     offset: int = 0,
+    min_score: Optional[float] = None,
+    max_score: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
-    """Get a queue of screening reports needing recruiter review for the current employer."""
-    # Get jobs owned by this employer
-    employer_id = current_user.get("id")
-    jobs_cursor = db.jobs.find({"employer_id": employer_id})
+    """Get a queue of screening reports needing recruiter review.
+
+    Employers only see reports for their own requisitions; admins see every
+    report. Each item is enriched with the candidate and job labels the review
+    UI needs, so the page does not have to make extra requests.
+    """
+    is_admin = current_user.get("role") == "admin"
+
+    # Get jobs owned by this employer (or all jobs for an admin).
+    job_query = {} if is_admin else {"employer_id": current_user.get("id")}
+    jobs_cursor = db.jobs.find(job_query, {"_id": 1})
     job_ids = [str(job["_id"]) async for job in jobs_cursor]
-    
+
     if not job_ids:
         return []
-    
+
     # Get applications for these jobs
-    apps_cursor = db.applications.find({"job_id": {"$in": job_ids}})
-    app_ids = [str(app["_id"]) async for app in apps_cursor]
-    
-    if not app_ids:
+    apps_cursor = db.applications.find(
+        {"job_id": {"$in": job_ids}},
+        {"_id": 1, "job_id": 1, "seeker_id": 1},
+    )
+    apps = [app async for app in apps_cursor]
+    if not apps:
         return []
-    
-    query = {"status": ScreeningReportStatus.COMPLETED.value, "application_id": {"$in": app_ids}}
-    if status:
+
+    app_map = {str(app["_id"]): app for app in apps}
+    app_ids = list(app_map.keys())
+
+    query: Dict[str, Any] = {"application_id": {"$in": app_ids}}
+    if status and status != "all":
         query["status"] = status
-    
-    cursor = db.screening_reports.find(query).sort("created_at", 1).skip(offset).limit(limit)
-    queue = []
-    async for doc in cursor:
+    else:
+        # Actionable reports: completed or failed and not yet reviewed.
+        query["status"] = {
+            "$in": [
+                ScreeningReportStatus.COMPLETED.value,
+                ScreeningReportStatus.FAILED.value,
+            ]
+        }
+    query["reviewed_at"] = {"$exists": False}
+
+    score_filter: Dict[str, float] = {}
+    if min_score is not None:
+        score_filter["$gte"] = max(0.0, min_score) / 100.0
+    if max_score is not None:
+        score_filter["$lte"] = min(100.0, max_score) / 100.0
+    if score_filter:
+        query["overall_score"] = score_filter
+
+    cursor = (
+        db.screening_reports.find(query)
+        .sort("created_at", 1)
+        .skip(offset)
+        .limit(limit)
+    )
+    queue = [doc async for doc in cursor]
+    if not queue:
+        return []
+
+    # Bulk-load candidate and job labels for the current page of reports.
+    seeker_ids = []
+    report_job_ids = set()
+    for doc in queue:
+        app = app_map.get(doc.get("application_id")) or {}
+        if app.get("seeker_id"):
+            seeker_ids.append(str(app["seeker_id"]))
+        if doc.get("job_id"):
+            report_job_ids.add(str(doc["job_id"]))
+
+    candidates: Dict[str, Dict[str, Any]] = {}
+    if seeker_ids:
+        valid_seeker_ids = [ObjectId(sid) for sid in seeker_ids if ObjectId.is_valid(sid)]
+        if valid_seeker_ids:
+            async for user in db.users.find(
+                {"_id": {"$in": valid_seeker_ids}},
+                {"full_name": 1, "email": 1, "avatar_url": 1},
+            ):
+                candidates[str(user["_id"])] = user
+
+    jobs: Dict[str, Dict[str, Any]] = {}
+    valid_job_ids = [ObjectId(jid) for jid in report_job_ids if ObjectId.is_valid(jid)]
+    if valid_job_ids:
+        async for job in db.jobs.find(
+            {"_id": {"$in": valid_job_ids}},
+            {"title": 1, "company_name": 1},
+        ):
+            jobs[str(job["_id"])] = job
+
+    for doc in queue:
         doc.pop("_id", None)
-        queue.append(doc)
+        app = app_map.get(doc.get("application_id")) or {}
+        candidate = candidates.get(str(app.get("seeker_id"))) or {}
+        job = jobs.get(str(doc.get("job_id"))) or {}
+        doc["candidate_name"] = candidate.get("full_name") or "Candidate"
+        doc["candidate_email"] = candidate.get("email")
+        doc["candidate_avatar"] = candidate.get("avatar_url")
+        doc["job_title"] = job.get("title")
+        doc["company_name"] = job.get("company_name")
+
     return queue
 
 
 async def get_screening_stats(current_user: dict) -> Dict[str, Any]:
-    """Get screening statistics for the recruiter dashboard."""
-    # Get jobs owned by this employer
-    employer_id = current_user.get("id")
-    jobs_cursor = db.jobs.find({"employer_id": employer_id})
+    """Get screening statistics for the recruiter dashboard.
+
+    Admins receive platform-wide numbers; employers only see their own
+    requisitions.
+    """
+    empty = {
+        "total_reports": 0,
+        "pending_review": 0,
+        "approved": 0,
+        "rejected": 0,
+        "overridden": 0,
+        "failed": 0,
+        "avg_score": 0.0,
+        "total_cost_usd": 0.0,
+    }
+
+    is_admin = current_user.get("role") == "admin"
+    job_query = {} if is_admin else {"employer_id": current_user.get("id")}
+    jobs_cursor = db.jobs.find(job_query, {"_id": 1})
     job_ids = [str(job["_id"]) async for job in jobs_cursor]
-    
+
     if not job_ids:
-        return {
-            "total_reports": 0,
-            "pending_review": 0,
-            "approved": 0,
-            "rejected": 0,
-            "avg_score": 0.0,
-            "total_cost_usd": 0.0,
-        }
-    
+        return empty
+
     # Get applications for these jobs
-    apps_cursor = db.applications.find({"job_id": {"$in": job_ids}})
-    app_ids = [str(app["_id"]) async for app in apps_cursor]
-    
-    if not app_ids:
-        return {
-            "total_reports": 0,
-            "pending_review": 0,
-            "approved": 0,
-            "rejected": 0,
-            "avg_score": 0.0,
-            "total_cost_usd": 0.0,
-        }
-    
-    # Get screening reports for these applications
+    apps_cursor = db.applications.find(
+        {"job_id": {"$in": job_ids}},
+        {"_id": 1, "status": 1},
+    )
+    apps = [app async for app in apps_cursor]
+    if not apps:
+        return empty
+
+    app_ids = [str(app["_id"]) for app in apps]
+
+    # Application outcomes drive the approved/rejected cards.
+    approved_statuses = {"reviewed", "interviewing", "accepted"}
+    approved = sum(1 for app in apps if app.get("status") in approved_statuses)
+    rejected = sum(1 for app in apps if app.get("status") == "rejected")
+
     reports_cursor = db.screening_reports.find({"application_id": {"$in": app_ids}})
-    reports = []
-    async for doc in reports_cursor:
-        reports.append(doc)
-    
+    reports = [doc async for doc in reports_cursor]
+
     total = len(reports)
-    pending = sum(1 for r in reports if r.get("status") == ScreeningReportStatus.COMPLETED.value)
+    pending = sum(
+        1
+        for r in reports
+        if r.get("status")
+        in (
+            ScreeningReportStatus.COMPLETED.value,
+            ScreeningReportStatus.FAILED.value,
+        )
+        and not r.get("reviewed_at")
+    )
     overridden = sum(1 for r in reports if r.get("status") == ScreeningReportStatus.OVERRIDDEN.value)
     failed = sum(1 for r in reports if r.get("status") == ScreeningReportStatus.FAILED.value)
-    
-    avg_score = sum(r.get("overall_score", 0) for r in reports) / total if total > 0 else 0.0
+
+    scored = [
+        r.get("overall_score", 0)
+        for r in reports
+        if isinstance(r.get("overall_score"), (int, float))
+    ]
+    avg_score = sum(scored) / len(scored) if scored else 0.0
     total_cost = sum(r.get("metadata", {}).get("cost_usd", 0) for r in reports)
-    
+
     return {
         "total_reports": total,
         "pending_review": pending,
+        "approved": approved,
+        "rejected": rejected,
         "overridden": overridden,
         "failed": failed,
         "avg_score": round(avg_score * 100, 1),
-        "total_cost_usd": round(total_cost, 2),
+        "total_cost_usd": round(total_cost, 4),
     }
 
 

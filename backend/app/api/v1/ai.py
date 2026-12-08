@@ -29,13 +29,30 @@ try:
         service_account_path = os.getenv("GEMINI_SERVICE_ACCOUNT_PATH", "")
         
         try:
-            if service_account_path and os.path.exists(service_account_path):
-                # Use service account JSON file (supports AQ... OAuth tokens)
+            # Prefer an AI Studio API key. Service accounts require Vertex AI
+            # to be enabled for the project.
+            if api_key:
                 from google import genai
-                client = genai.Client.from_service_account_json(service_account_path)
-            elif api_key:
-                # Use API key (AIza...) or OAuth token (AQ...)
                 client = genai.Client(api_key=api_key)
+            elif service_account_path and os.path.exists(service_account_path):
+                import json
+
+                from google import genai
+                from google.oauth2 import service_account
+
+                with open(service_account_path, encoding="utf-8") as fh:
+                    account_info = json.load(fh)
+
+                credentials = service_account.Credentials.from_service_account_file(
+                    service_account_path,
+                    scopes=["https://www.googleapis.com/auth/cloud-platform"],
+                )
+                client = genai.Client(
+                    vertexai=True,
+                    project=os.getenv("GOOGLE_CLOUD_PROJECT") or account_info.get("project_id"),
+                    location=os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1"),
+                    credentials=credentials,
+                )
             else:
                 raise ValueError("No GEMINI_API_KEY or GEMINI_SERVICE_ACCOUNT_PATH configured")
             

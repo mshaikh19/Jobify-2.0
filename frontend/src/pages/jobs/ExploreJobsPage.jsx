@@ -93,7 +93,7 @@ export default function ExploreJobsPage({
   return (
     <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6 animate-fadeIn">
       {/* Header */}
-      <div>
+      <div className="mt-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-on-secondary-container text-xs font-bold uppercase tracking-wider mb-2">
@@ -112,7 +112,7 @@ export default function ExploreJobsPage({
             {onNavigate && (
               <button
                 onClick={() => onNavigate('saved_jobs')}
-                className="w-full sm:auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-bold text-primary transition-colors border border-surface-container-high"
+                className="w-full sm:auto inline-flex items-center justify-center gap-1.5 px-6 py-2.5 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-bold text-primary transition-colors border border-surface-container-high min-w-[160px]"
               >
                 <span className="material-symbols-outlined text-sm text-secondary">bookmark</span>
                 <span>Saved Jobs ({savedJobIds.length})</span>

@@ -11,6 +11,7 @@ from app.api.deps import get_current_user, require_roles
 from app.schemas.screening import (
     AIScreeningReport,
     AIScreeningRequest,
+    ScreeningQuestionResponse,
     ScreeningReportStatus,
     ScreeningTrigger,
     ScreeningGenerateRequest,
@@ -36,6 +37,12 @@ from app.services.screening_agent import (
 router = APIRouter(prefix="/screening", tags=["AI Screening"])
 
 
+class ScreeningRejectRequest(BaseModel):
+    """Body for rejecting a candidate after reviewing a screening report."""
+
+    reason: str = Field("", max_length=1000)
+
+
 @router.post("/generate", response_model=ScreeningReportResponse)
 async def generate_screening_report(
     request: ScreeningGenerateRequest,
@@ -47,7 +54,10 @@ async def generate_screening_report(
         # Fetch application
         from app.core.database import db
         from bson import ObjectId
-        
+
+        if not ObjectId.is_valid(request.application_id):
+            raise HTTPException(status_code=400, detail="Invalid application ID")
+
         app_doc = await db.applications.find_one({"_id": ObjectId(request.application_id)})
         if not app_doc:
             raise HTTPException(status_code=404, detail="Application not found")
@@ -93,7 +103,7 @@ async def generate_screening_report(
             application_id=request.application_id,
             job_id=str(job_doc["_id"]),
             candidate_id=app_doc["seeker_id"],
-            candidate_responses=[screening_service.ScreeningQuestionResponse(
+            candidate_responses=[ScreeningQuestionResponse(
                 question_id=r["question_id"],
                 question="",
                 answer=r["answer"],
@@ -109,6 +119,8 @@ async def generate_screening_report(
             can_regenerate=True,
             can_override=True,
         )
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -126,6 +138,9 @@ async def regenerate_screening_report(
         from app.core.database import db
         from bson import ObjectId
         
+        if not ObjectId.is_valid(request.application_id):
+            raise HTTPException(status_code=400, detail="Invalid application ID")
+
         app_doc = await db.applications.find_one({"_id": ObjectId(request.application_id)})
         if not app_doc:
             raise HTTPException(status_code=404, detail="Application not found")
@@ -140,6 +155,7 @@ async def regenerate_screening_report(
         report = await regenerate_report(
             application_id=request.application_id,
             reason=request.reason,
+            performed_by=str(current_user["id"]),
         )
         
         return ScreeningReportResponse(
@@ -147,6 +163,8 @@ async def regenerate_screening_report(
             can_regenerate=True,
             can_override=True,
         )
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -164,6 +182,9 @@ async def override_screening_report(
         from app.core.database import db
         from bson import ObjectId
         
+        if not ObjectId.is_valid(request.application_id):
+            raise HTTPException(status_code=400, detail="Invalid application ID")
+
         app_doc = await db.applications.find_one({"_id": ObjectId(request.application_id)})
         if not app_doc:
             raise HTTPException(status_code=404, detail="Application not found")
@@ -187,6 +208,8 @@ async def override_screening_report(
             can_regenerate=True,
             can_override=True,
         )
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -203,6 +226,9 @@ async def report_screening_error(
         from app.core.database import db
         from bson import ObjectId
         
+        if not ObjectId.is_valid(request.application_id):
+            raise HTTPException(status_code=400, detail="Invalid application ID")
+
         app_doc = await db.applications.find_one({"_id": ObjectId(request.application_id)})
         if not app_doc:
             raise HTTPException(status_code=404, detail="Application not found")
@@ -217,6 +243,8 @@ async def report_screening_error(
         )
         
         return error_report
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -233,6 +261,9 @@ async def get_screening_report_endpoint(
         from app.core.database import db
         from bson import ObjectId
         
+        if not ObjectId.is_valid(application_id):
+            raise HTTPException(status_code=400, detail="Invalid application ID")
+
         app_doc = await db.applications.find_one({"_id": ObjectId(application_id)})
         if not app_doc:
             raise HTTPException(status_code=404, detail="Application not found")
@@ -253,6 +284,8 @@ async def get_screening_report_endpoint(
             can_regenerate=True,
             can_override=True,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch report: {str(e)}")
 
@@ -267,6 +300,9 @@ async def get_screening_history_endpoint(
         from app.core.database import db
         from bson import ObjectId
         
+        if not ObjectId.is_valid(application_id):
+            raise HTTPException(status_code=400, detail="Invalid application ID")
+
         app_doc = await db.applications.find_one({"_id": ObjectId(application_id)})
         if not app_doc:
             raise HTTPException(status_code=404, detail="Application not found")
@@ -280,6 +316,8 @@ async def get_screening_history_endpoint(
         
         history = await get_screening_history(application_id)
         return history
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch history: {str(e)}")
 
@@ -291,12 +329,24 @@ async def get_screening_history_endpoint(
 @router.get("/review-queue", response_model=List[Dict[str, Any]])
 async def get_review_queue(
     status: Optional[str] = Query(None),
-    limit: int = Query(20, le=100),
+    limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    min_score: Optional[float] = Query(None, ge=0, le=100),
+    max_score: Optional[float] = Query(None, ge=0, le=100),
     current_user: dict = Depends(require_roles(["employer", "admin"])),
 ):
-    """Get a queue of screening reports needing recruiter review for the current employer."""
-    queue = await get_review_queue_svc(current_user, status=status, limit=limit, offset=offset)
+    """Get a queue of screening reports needing recruiter review.
+
+    Employees see only their own requisitions; admins see the whole platform.
+    """
+    queue = await get_review_queue_svc(
+        current_user,
+        status=status,
+        limit=limit,
+        offset=offset,
+        min_score=min_score,
+        max_score=max_score,
+    )
     return queue
 
 
@@ -311,8 +361,12 @@ async def approve_screening_report(
     from app.services.application_workflow import (
         ApplicationStatus,
         build_status_event,
+        status_label,
         utcnow,
     )
+
+    if not ObjectId.is_valid(application_id):
+        raise HTTPException(status_code=400, detail="Invalid application ID")
     
     app_doc = await db.applications.find_one({"_id": ObjectId(application_id)})
     if not app_doc:
@@ -325,10 +379,23 @@ async def approve_screening_report(
     if str(job_doc.get("employer_id")) != str(current_user["id"]) and current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Not authorized to approve screening for this job")
     
-    # Update application status to reviewed
+    # Update application status to reviewed (never move a candidate backwards
+    # if they have already advanced past the review stage).
     now = utcnow()
-    event = build_status_event(
+    current_status = app_doc.get("status")
+    if current_status in (
         ApplicationStatus.REVIEWED.value,
+        ApplicationStatus.INTERVIEWING.value,
+        ApplicationStatus.ACCEPTED.value,
+    ):
+        next_status = current_status
+        next_stage_name = app_doc.get("current_stage_name") or status_label(current_status)
+    else:
+        next_status = ApplicationStatus.REVIEWED.value
+        next_stage_name = "Under review"
+
+    event = build_status_event(
+        next_status,
         actor_id=current_user["id"],
         actor_role="recruiter",
         note="Screening report approved - candidate advanced to review",
@@ -339,21 +406,34 @@ async def approve_screening_report(
         {"_id": ObjectId(application_id)},
         {
             "$set": {
-                "status": ApplicationStatus.REVIEWED.value,
-                "current_stage_name": "Under review",
+                "status": next_status,
+                "current_stage_name": next_stage_name,
                 "updated_at": now,
             },
             "$push": {"status_history": event},
         },
     )
-    
+
+    # Mark the report as handled so it drops out of the review queue.
+    await db.screening_reports.update_one(
+        {"application_id": application_id},
+        {
+            "$set": {
+                "review_outcome": "approved",
+                "reviewed_at": now,
+                "reviewed_by": current_user["id"],
+                "updated_at": now,
+            }
+        },
+    )
+
     return {"status": "approved", "application_id": application_id}
 
 
 @router.post("/{application_id}/reject")
 async def reject_screening_report(
     application_id: str,
-    reason: str,
+    request: ScreeningRejectRequest,
     current_user: dict = Depends(require_roles(["employer", "admin"])),
 ):
     """Reject a screening report and reject the candidate."""
@@ -364,6 +444,11 @@ async def reject_screening_report(
         build_status_event,
         utcnow,
     )
+
+    reason = request.reason.strip()
+
+    if not ObjectId.is_valid(application_id):
+        raise HTTPException(status_code=400, detail="Invalid application ID")
     
     app_doc = await db.applications.find_one({"_id": ObjectId(application_id)})
     if not app_doc:
@@ -397,7 +482,21 @@ async def reject_screening_report(
             "$push": {"status_history": event},
         },
     )
-    
+
+    # Mark the report as handled so it drops out of the review queue.
+    await db.screening_reports.update_one(
+        {"application_id": application_id},
+        {
+            "$set": {
+                "review_outcome": "rejected",
+                "review_notes": reason,
+                "reviewed_at": now,
+                "reviewed_by": current_user["id"],
+                "updated_at": now,
+            }
+        },
+    )
+
     return {"status": "rejected", "application_id": application_id, "reason": reason}
 
 

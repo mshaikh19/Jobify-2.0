@@ -77,7 +77,7 @@ export default function CandidateDashboardPage({ applications = [], savedJobs = 
     <div className="w-full pt-20 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8">
       
       {/* Welcome Banner */}
-      <div className="bg-primary-container text-on-primary rounded-3xl p-4 sm:p-6 md:p-8 relative overflow-hidden shadow-[0_16px_36px_-6px_rgba(20,48,34,0.15)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
+      <div className="mt-8 bg-primary-container text-on-primary rounded-3xl p-4 sm:p-6 md:p-8 relative overflow-hidden shadow-[0_16px_36px_-6px_rgba(20,48,34,0.15)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-6">
         <div className="relative z-10">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-secondary-container text-xs font-bold uppercase tracking-wider mb-2">
             <span className="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span>

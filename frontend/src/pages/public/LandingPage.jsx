@@ -371,7 +371,6 @@ export default function LandingPage({
 
           <div className="flex items-center gap-6 text-xs text-primary-fixed-dim">
             <button onClick={() => onNavigate('explore')} className="hover:text-secondary-container transition-colors">Find Jobs</button>
-            <button onClick={() => onNavigate('salary_intelligence')} className="hover:text-secondary-container transition-colors">Salary Intelligence</button>
             <button onClick={() => onNavigate('auth')} className="hover:text-secondary-container transition-colors">Sign In / Register</button>
           </div>
         </div>

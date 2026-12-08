@@ -6,7 +6,7 @@ import ssl
 from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formataddr
-from typing import Optional
+from typing import Optional, Tuple
 
 from app.core.config import settings
 
@@ -71,15 +71,17 @@ def send_invite_email(
     inviter_email: str,
     role: str,
     welcome_message: Optional[str] = None,
-) -> bool:
+) -> Tuple[bool, str]:
     """Send a team invitation email via SMTP.
 
-    Returns True when the email was sent or skipped gracefully (SMTP not
-    configured). Returns False only on a genuine SMTP delivery error.
+    Returns a tuple of (success, status) where status is one of:
+    - "sent": email was delivered successfully
+    - "skipped": SMTP not configured, email was not sent
+    - "failed": SMTP delivery error occurred
     """
     if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASS or not settings.SMTP_FROM:
-        logger.info("SMTP not configured; skipping invitation email to %s", to_email)
-        return True
+        logger.warning("SMTP not configured; invitation email to %s was NOT sent", to_email)
+        return False, "skipped"
 
     accept_url = f"{settings.FRONTEND_URL}/auth/login"
     msg = _build_invite_email(to_email, inviter_name, inviter_email, role, welcome_message, accept_url)
@@ -93,7 +95,19 @@ def send_invite_email(
                 server.login(settings.SMTP_USER, settings.SMTP_PASS)
             server.send_message(msg)
         logger.info("Invitation email sent to %s", to_email)
-        return True
+        return True, "sent"
+    except smtplib.SMTPAuthenticationError as exc:
+        logger.exception("SMTP authentication failed for %s: %s", to_email, exc)
+        return False, "failed"
+    except smtplib.SMTPRecipientsRefused as exc:
+        logger.exception("SMTP recipient refused for %s: %s", to_email, exc)
+        return False, "failed"
+    except smtplib.SMTPServerDisconnected as exc:
+        logger.exception("SMTP server disconnected for %s: %s", to_email, exc)
+        return False, "failed"
+    except smtplib.SMTPConnectError as exc:
+        logger.exception("SMTP connection failed for %s: %s", to_email, exc)
+        return False, "failed"
     except Exception as exc:
         logger.exception("Failed to send invitation email to %s: %s", to_email, exc)
-        return False
+        return False, "failed"

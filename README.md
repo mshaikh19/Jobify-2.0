@@ -91,16 +91,23 @@ flowchart LR
 - **Independent scorecards & append-only notes:** multiple reviewers submit structured competency ratings and written evidence without overwriting each other; notes distinguish `internal` team deliberations from `candidate_visible` feedback.
 - **Concurrency-safe transitions & audit trail:** optimistic locking (`expected_version` returning `409 Conflict` on stale updates), append-only `pipeline_audit_events`, task/interview-plan tracking, and candidate-safe notifications.
 
-### 5. Verified Skills, Portfolio Evidence & Micro-Tasks
+### 5. Applications, Withdrawal & Data Retention
 
-- **Candidate-controlled portfolio links:** SSRF-safe URL validation, GitHub slug extraction, explicit external-access consent, and candidate deletion of outdated evidence.
-- **Isolated micro-task challenges:** timed coding/SQL templates with evaluation rubrics, accessibility accommodations, and explicit candidate disclosure consent. Submitted code is **never executed on the API host** (`host_execution: false`, `network_isolated: true`).
-- **Signal separation:** verified skill evidence is stored separately from semantic match scores with an explicit disclosure.
+- Apply with screening answers; view, withdraw (retained 365 days).
+- Candidate-owned withdrawal; candidates never receive reviewer identities, recruiter notes, internal history, or evaluator decisions.
+- Admin data-retention purge for expired withdrawn applications.
 
-### 6. Realtime Messaging & Workflow Notifications
+### 6. AI Screening & Review Queue
 
-- Socket.IO + REST messaging with strict participant authorization, sliding-window rate limiting (`429 Too Many Requests`), abuse reporting (`POST /api/v1/messages/report`), and persisted unread counts (`GET /api/v1/messages/unread-count`).
-- In-app notifications and per-user notification preferences (`GET/PUT /api/v1/notifications/preferences`).
+- AI-powered candidate screening (Gemini `gemini-3.5-flash-lite`) with per-criterion observations, overall score, recommendation, unanswered areas, uncertainty notes.
+- Human-in-the-loop review queue: Approve / Reject / Override / Regenerate, with review-outcome stamping and history tracking.
+- Screening stats (pending review, approved, rejected, overridden, failed, avg score, cost).
+
+### 7. Admin Panel & Platform Operations
+
+- Admin dashboard: platform stats (users, jobs, applications, screening reports), user/employer management, audit trail, abuse reports.
+- Operational health & monitoring: `GET /health`, `GET /db-check`, `GET /api/v1/talent/health`, `GET /api/v1/admin/health/*`.
+- Failed document/notification retry, index rebuild, expired screening report purge.
 
 ---
 
@@ -185,8 +192,16 @@ npm --prefix frontend run lint
 | **Pipeline**        | `GET/PUT /pipeline/jobs/{id}/stages`, `POST /pipeline/applications/{id}/transition`                                                                  | Configurable stages, concurrency-safe moves                  |
 | **Collaboration**   | `POST /pipeline/applications/{id}/scorecards`, `POST /pipeline/applications/{id}/notes`, `POST /pipeline/applications/{id}/tasks`                    | Scorecards, internal/public notes, tasks, history            |
 | **Verification**    | `POST /verification/portfolio`, `GET /verification/challenges`, `POST /verification/challenges/submit`, `GET /verification/candidates/{id}/evidence` | Portfolio links & isolated micro-tasks                       |
-| **Messaging**       | `GET/POST /messages/conversations`, `GET /messages/unread-count`, `POST /messages/report`                                                            | Participant-checked messaging & abuse reports                |
-| **Notifications**   | `GET /notifications`, `POST /notifications/read-all`, `GET/PUT /notifications/preferences`                                                           | In-app feed & preferences                                    |
+
+---
+
+## One AI Suggestion Rejected & Why
+
+**Suggestion:** Use a dedicated vector database (Pinecone/Weaviate) to store and query candidate embeddings instead of MongoDB, since it's purpose-built for similarity search and scales better.
+
+**Why we rejected it:** It adds another infrastructure dependency, ongoing cost, and a sync layer between MongoDB (source of truth) and the vector store. Candidate embeddings are small (384-dim) and the candidate pool is modest, so in-process cosine scoring over MongoDB-stored embeddings is fast enough and keeps a single source of truth. MongoDB Atlas Vector Search (`$vectorSearch`) is used when available, with automatic fallback to in-process scoring when it isn't.
+
+**What we did instead:** Store embeddings directly on user/job documents in MongoDB (with SHA-256 fingerprinting and model-version cache invalidation), and score in-process with `SemanticTalentMatchingService`. This avoids extra infrastructure while still supporting optional Atlas Vector Search indexing.
 
 ---
 

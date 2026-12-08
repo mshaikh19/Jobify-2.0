@@ -51,7 +51,7 @@ export default function ApplicationCard({
       className="bg-surface-container-lowest rounded-xl p-3.5 border border-surface-container-high shadow-xs hover:border-primary/40 transition-all space-y-2.5"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => onViewProfile?.(app)}
@@ -60,9 +60,9 @@ export default function ApplicationCard({
           >
             {app.seeker_name.charAt(0)}
           </button>
-          <div>
-            <h4 className="font-bold text-xs text-primary leading-tight">{app.seeker_name}</h4>
-            <span className="text-[10px] text-on-surface-variant block">{app.job_title}</span>
+          <div className="min-w-0">
+            <h4 className="font-bold text-xs text-primary leading-tight truncate">{app.seeker_name}</h4>
+            <span className="text-[10px] text-on-surface-variant block truncate">{app.job_title}</span>
           </div>
         </div>
 
@@ -100,7 +100,7 @@ export default function ApplicationCard({
       </div>
 
       {app.recruiter_notes && !expanded && (
-        <p className="text-[10px] text-on-surface-variant/90 bg-surface-container-low p-2 rounded-lg italic">
+        <p className="text-[10px] text-on-surface-variant/90 bg-surface-container-low p-2 rounded-lg italic break-words">
           Internal note: &quot;{app.recruiter_notes}&quot;
         </p>
       )}

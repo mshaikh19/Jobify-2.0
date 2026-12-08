@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getUserAvatarUrl } from '../utils/avatar';
 
@@ -14,8 +14,21 @@ export default function Navbar({
   onLogout
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Close profile menu when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Admin users get a completely different layout - only sidebar (AdminLayout), no top nav
   if (isAuthenticated && user?.role === 'admin') {
@@ -29,13 +42,13 @@ export default function Navbar({
     { id: '/my-applications', label: 'My Applications', icon: 'send', badge: applicationsCount },
     { id: '/messages', label: 'Messages', icon: 'chat', hasUnread: unreadMessagesCount > 0 },
     { id: '/saved-jobs', label: 'Saved Jobs', icon: 'bookmark', badge: savedJobsCount },
-    { id: '/career-salary', label: 'Career & Salary', icon: 'payments' },
   ];
 
   // Employer Primary Pages
   const employerNavItems = [
     { id: '/employer/dashboard', label: 'Recruiter Hub', icon: 'dashboard' },
     { id: '/employer/jobs', label: 'Job Postings', icon: 'work' },
+    { id: '/employer/profile', label: 'Company Profile', icon: 'business' },
     { id: '/employer/ats', label: 'ATS Kanban', icon: 'view_kanban' },
     { id: '/employer/talent', label: 'Talent Pool', icon: 'groups' },
     { id: '/employer/team', label: 'Team', icon: 'groups' },
@@ -64,7 +77,6 @@ export default function Navbar({
   const isTabActive = (itemId) => {
     if (location.pathname === itemId) return true;
     if (itemId === '/my-applications' && location.pathname === '/applications') return true;
-    if (itemId === '/career-salary' && location.pathname === '/salary-intelligence') return true;
     return false;
   };
 
@@ -200,27 +212,49 @@ export default function Navbar({
 
           {/* User Profile / Auth Toggle */}
           {isAuthenticated && user ? (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3" ref={profileMenuRef}>
               <div className="hidden md:flex flex-col items-end">
                 <span className="font-label-md text-xs font-semibold text-on-surface">{user.full_name}</span>
                 <span className="text-[10px] text-on-surface-variant font-medium capitalize">{user.role.replace('_', ' ')}</span>
               </div>
-              <img
-                src={getUserAvatarUrl(user)}
-                alt="Profile"
-                crossOrigin="anonymous"
-                onError={(e) => {
-                  e.currentTarget.src = getUserAvatarUrl({ ...user, avatar_url: null });
-                }}
-                className="w-8 h-8 rounded-full object-contain ring-2 ring-primary/10 cursor-pointer bg-surface-container-low"
-              />
-              <button
-                onClick={onLogout}
-                className="p-1.5 text-on-surface-variant hover:text-red-500 hover:bg-red-container/10 rounded-full transition-colors"
-                title="Sign out"
-              >
-                <span className="material-symbols-outlined text-[16px]">logout</span>
-              </button>
+              <div className="relative">
+                <button
+                  onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+                  className="flex items-center gap-2 p-1 rounded-full hover:bg-surface-container transition-colors"
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="true"
+                >
+                  <img
+                    src={getUserAvatarUrl(user)}
+                    alt="Profile"
+                    crossOrigin="anonymous"
+                    onError={(e) => {
+                      e.currentTarget.src = getUserAvatarUrl({ ...user, avatar_url: null });
+                    }}
+                    className="w-8 h-8 rounded-full object-contain ring-2 ring-primary/10 bg-surface-container-low"
+                  />
+                  <span className="material-symbols-outlined text-on-surface-variant">expand_more</span>
+                </button>
+                {profileMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-56 bg-surface-container-lowest rounded-2xl border border-surface-container-high shadow-lg py-2 animate-fadeIn z-50">
+                    <button
+                      onClick={() => { navigate('/profile'); setProfileMenuOpen(false); setMobileMenuOpen(false); }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-primary">person</span>
+                      Profile
+                    </button>
+                    <hr className="my-2 border-surface-container-high" />
+                    <button
+                      onClick={() => { onLogout(); setProfileMenuOpen(false); }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                    >
+                      <span className="material-symbols-outlined">logout</span>
+                      Sign Out
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <button
@@ -279,6 +313,26 @@ export default function Navbar({
                 </button>
               );
             }            )}
+
+            {isAuthenticated && user?.role === 'job_seeker' && (
+              <button
+                onClick={() => { handleNavClick('/profile'); setMobileMenuOpen(false); }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:bg-surface-container-low hover:text-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-lg">person</span>
+                <span>Profile</span>
+              </button>
+            )}
+
+            {isAuthenticated && (
+              <button
+                onClick={() => { onLogout(); setMobileMenuOpen(false); }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+              >
+                <span className="material-symbols-outlined text-lg">logout</span>
+                <span>Sign Out</span>
+              </button>
+            )}
           </div>
         </div>
       )}

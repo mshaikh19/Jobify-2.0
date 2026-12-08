@@ -31,6 +31,8 @@ export default function ScreeningReviewPage({ onNavigate }) {
     try {
       const res = await screeningAPI.getReviewQueue({
         status: filters.status !== 'all' ? filters.status : undefined,
+        min_score: filters.min_score,
+        max_score: filters.max_score,
         limit: 50,
         offset: 0,
       });
@@ -50,69 +52,6 @@ export default function ScreeningReviewPage({ onNavigate }) {
     } catch (err) {
       console.error('Failed to fetch stats:', err);
     }
-  };
-
-  const handleApprove = async (applicationId) => {
-    try {
-      await screeningAPI.approve(applicationId);
-      showSuccess('Report approved');
-      fetchQueue();
-      fetchStats();
-    } catch (err) {
-      showError('Failed to approve');
-    }
-  };
-
-  const handleReject = async (applicationId) => {
-    const reason = prompt('Please provide a reason for rejection:');
-    if (!reason) return;
-    try {
-      await screeningAPI.reject(applicationId, reason);
-      showSuccess('Candidate rejected');
-      fetchQueue();
-      fetchStats();
-    } catch (err) {
-      showError('Failed to reject');
-    }
-  };
-
-  const handleRegenerate = async (applicationId) => {
-    try {
-      await screeningAPI.regenerate(applicationId);
-      showSuccess('Report regenerated');
-      fetchQueue();
-    } catch (err) {
-      showError('Failed to regenerate');
-    }
-  };
-
-  const handleOverride = async (applicationId, data) => {
-    try {
-      await screeningAPI.override(applicationId, data);
-      showSuccess('Report overridden');
-      fetchQueue();
-    } catch (err) {
-      showError('Failed to override');
-    }
-  };
-
-  const handleRegenerateReport = async (applicationId) => {
-    setRegenerating(true);
-    try {
-      await screeningAPI.regenerate(applicationId);
-      showSuccess('Report regenerated');
-      fetchQueue();
-    } catch (err) {
-      showError('Failed to regenerate');
-    } finally {
-      setRegenerating(false);
-    }
-  };
-
-  const formatDate = (value) => {
-    if (!value) return '—';
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
   };
 
   return (
@@ -178,7 +117,7 @@ export default function ScreeningReviewPage({ onNavigate }) {
             <span className="font-label-caps text-[11px] uppercase font-bold tracking-wider">AI Cost</span>
             <span className="material-symbols-outlined text-amber-600 text-xl">attach_money</span>
           </div>
-          <div className="font-headline-lg text-2xl font-bold text-amber-600">${stats.total_cost_usd?.toFixed(2) || '0.00'}</div>
+          <div className="font-headline-lg text-2xl font-bold text-amber-600">${stats.total_cost_usd?.toFixed(4) || '0.0000'}</div>
           <span className="text-[11px] text-on-surface-variant mt-1 block">Total AI spend</span>
         </div>
       </div>
@@ -235,10 +174,20 @@ export default function ScreeningReviewPage({ onNavigate }) {
             <span className="material-symbols-outlined animate-spin text-primary text-3xl">refresh</span>
           </div>
         ) : queue.length === 0 ? (
-          <div className="py-16 text-center">
+          <div className="py-16 text-center px-6">
             <span className="material-symbols-outlined text-4xl text-on-surface-variant/40 mb-3 block">inbox</span>
             <p className="text-on-surface-variant text-lg font-medium">No reports in review queue</p>
-            <p className="text-on-surface-variant/60 text-sm mt-1">Screening reports awaiting review will appear here</p>
+            <p className="text-on-surface-variant/60 text-sm mt-1 max-w-md mx-auto">
+              Open a candidate in the ATS Kanban, click <strong>Run AI screening</strong>, and the generated report will appear here for review.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate?.('/employer/ats')}
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-bold hover:bg-primary/90 transition-colors"
+            >
+              <span className="material-symbols-outlined text-sm">view_kanban</span>
+              Go to ATS Kanban
+            </button>
           </div>
         ) : (
           <div className="divide-y divide-surface-container-high">
@@ -255,17 +204,18 @@ export default function ScreeningReviewPage({ onNavigate }) {
                     await screeningAPI.approve(id);
                     showSuccess('Report approved');
                     fetchQueue();
+                    fetchStats();
                   } catch (err) {
                     showError('Failed to approve');
                   }
                 }}
-                onReject={async (id) => {
-                  const reason = prompt('Please provide a reason for rejection:');
+                onReject={async (id, reason) => {
                   if (!reason) return;
                   try {
                     await screeningAPI.reject(id, reason);
                     showSuccess('Candidate rejected');
                     fetchQueue();
+                    fetchStats();
                   } catch (err) {
                     showError('Failed to reject');
                   }
@@ -275,6 +225,7 @@ export default function ScreeningReviewPage({ onNavigate }) {
                     await screeningAPI.override(id, data);
                     showSuccess('Report overridden');
                     fetchQueue();
+                    fetchStats();
                   } catch (err) {
                     showError('Failed to override');
                   }
@@ -284,6 +235,7 @@ export default function ScreeningReviewPage({ onNavigate }) {
                     await screeningAPI.regenerate(id);
                     showSuccess('Report regenerated');
                     fetchQueue();
+                    fetchStats();
                   } catch (err) {
                     showError('Failed to regenerate');
                   }
