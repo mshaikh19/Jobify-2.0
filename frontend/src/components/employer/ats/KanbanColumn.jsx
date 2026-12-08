@@ -14,6 +14,7 @@ export default function KanbanColumn({
   updatingId,
   handleStatusChange,
   optionsForStatus,
+  onViewProfile,
 }) {
   return (
     <div
@@ -53,6 +54,7 @@ export default function KanbanColumn({
               updatingId={updatingId}
               handleStatusChange={handleStatusChange}
               optionsForStatus={optionsForStatus}
+              onViewProfile={onViewProfile}
             />
           );
         })}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useToast } from '@/context/ToastContext';
+import CustomSelect from '@/components/CustomSelect';
 import { screeningAPI } from '@/services/api';
 
 const RECOMMENDATION_LABELS = {
@@ -58,6 +59,11 @@ export default function ScreeningReportCard({
   };
 
   const handleOverrideSubmit = async () => {
+    const overridden_fields = overrideData.overridden_fields || {};
+    if (!Object.keys(overridden_fields).length && !overrideData.notes?.trim()) {
+      showError('Choose a recommendation or add a note before saving the override');
+      return;
+    }
     try {
       await onOverride(report.application_id, overrideData);
       setOverriding(false);
@@ -88,6 +94,12 @@ export default function ScreeningReportCard({
             <h3 className="font-headline-sm text-lg font-bold text-primary">
               AI Screening Report
             </h3>
+            {report.candidate_name && (
+              <p className="text-sm font-semibold text-on-surface mt-0.5">
+                {report.candidate_name}
+                {report.job_title ? <span className="font-normal text-on-surface-variant"> · {report.job_title}</span> : null}
+              </p>
+            )}
             <div className="flex items-center gap-2 mt-1 text-xs text-on-surface-variant">
               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${RECOMMENDATION_COLORS[report.recommendation]}`}>
                 <span className="material-symbols-outlined text-sm">
@@ -105,32 +117,25 @@ export default function ScreeningReportCard({
               <span className="font-mono text-xs">
                 Confidence: {(report.confidence * 100).toFixed(0)}%
               </span>
-              {report.status === 'OVERRIDDEN' && (
+              {String(report.status || '').toLowerCase() === 'overridden' && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs font-bold">
                   <span className="material-symbols-outlined text-[10px]">edit</span>
                   Overridden
                 </span>
               )}
+              {report.review_outcome === 'approved' && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">
+                  <span className="material-symbols-outlined text-[10px]">check_circle</span>
+                  Approved
+                </span>
+              )}
+              {report.review_outcome === 'rejected' && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">
+                  <span className="material-symbols-outlined text-[10px]">cancel</span>
+                  Rejected
+                </span>
+              )}
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setOverriding(!overriding)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-container text-on-primary-container text-xs font-bold hover:bg-primary-container/80 transition-colors"
-            >
-              <span className="material-symbols-outlined text-sm">edit</span>
-              {overriding ? 'Cancel' : 'Override'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleRegenerate()}
-              disabled={regenerating}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-bold transition-all disabled:opacity-60"
-            >
-              <span className="material-symbols-outlined text-sm">refresh</span>
-              {regenerating ? 'Regenerating...' : 'Regenerate'}
-            </button>
           </div>
         </div>
       </div>
@@ -274,8 +279,78 @@ export default function ScreeningReportCard({
       </div>
 
       {/* Footer Actions */}
-      <div className="p-4 sm:p-6 border-t border-surface-container-high">
+      <div className="p-4 sm:p-6 border-t border-surface-container-high space-y-4">
+        {overriding && (
+          <div className="rounded-xl border border-surface-container-high bg-surface-container-low p-4 space-y-3">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                Override recommendation
+              </label>
+              <CustomSelect
+                value={overrideData.overridden_fields?.recommendation || report.recommendation || 'review'}
+                onChange={(value) =>
+                  setOverrideData((prev) => ({
+                    ...prev,
+                    overridden_fields: { ...(prev.overridden_fields || {}), recommendation: value },
+                  }))
+                }
+                options={Object.entries(RECOMMENDATION_LABELS).map(([value, label]) => ({ value, label }))}
+                bordered
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                Recruiter note
+              </label>
+              <textarea
+                value={overrideData.notes || ''}
+                onChange={(e) => setOverrideData((prev) => ({ ...prev, notes: e.target.value }))}
+                rows={3}
+                maxLength={1000}
+                placeholder="Explain why the AI recommendation is being adjusted…"
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none border-surface-container-high bg-surface-container-lowest"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOverriding(false);
+                  setOverrideData({});
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleOverrideSubmit}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-bold hover:bg-primary/90 transition-colors"
+              >
+                <span className="material-symbols-outlined text-sm">save</span>
+                Save Override
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={handleReject}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+          >
+            <span className="material-symbols-outlined text-sm">cancel</span>
+            Reject
+          </button>
+          <button
+            type="button"
+            onClick={handleApprove}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors"
+          >
+            <span className="material-symbols-outlined text-sm">check_circle</span>
+            Approve
+          </button>
           <button
             type="button"
             onClick={() => report.can_regenerate && handleRegenerate()}
@@ -285,25 +360,15 @@ export default function ScreeningReportCard({
             <span className="material-symbols-outlined text-sm">refresh</span>
             Regenerate
           </button>
-          {report.can_override && (
-            <>
-              <button
-                type="button"
-                onClick={() => setOverriding(!overriding)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
-              >
-                <span className="material-symbols-outlined text-sm">edit</span>
-                {overriding ? 'Cancel' : 'Override'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleOverrideSubmit()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary text-xs font-bold hover:bg-primary/90 transition-colors"
-              >
-                <span className="material-symbols-outlined text-sm">check</span>
-                Approve
-              </button>
-            </>
+          {report.can_override && !overriding && (
+            <button
+              type="button"
+              onClick={() => setOverriding(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
+            >
+              <span className="material-symbols-outlined text-sm">edit</span>
+              Override
+            </button>
           )}
         </div>
       </div>

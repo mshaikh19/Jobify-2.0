@@ -7,7 +7,7 @@ const STATUS_LABELS = {
   deleted: 'Deleted',
 };
 
-export default function DataRetentionPage() {
+export default function DataRetentionPage({ embedded = false }) {
   const { showError, showSuccess } = useToast();
   const [activeTab, setActiveTab] = useState('withdrawals');
   const [expiredRecords, setExpiredRecords] = useState([]);
@@ -107,7 +107,7 @@ export default function DataRetentionPage() {
   };
 
   return (
-    <div className="w-full pt-24 pb-12 bg-background min-h-screen px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
+    <div className={`w-full bg-background max-w-7xl mx-auto space-y-6 ${embedded ? 'pt-2 pb-6' : 'pt-24 pb-12 min-h-screen px-4 sm:px-6 lg:px-8'}`}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-container-high/60">
         <div>

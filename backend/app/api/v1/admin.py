@@ -3,7 +3,7 @@
 import csv
 import io
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
@@ -46,11 +46,39 @@ router = APIRouter(prefix="/admin", tags=["Admin Portal"])
 # User Management (existing)
 # ============================================================================
 
-@router.get("/users", response_model=List[dict])
+from typing import List, Optional, Dict, Any
+
+
+def _is_onboarding_complete(user_doc: dict) -> bool:
+    """Determine whether a user has completed onboarding."""
+    if bool(user_doc.get("onboarding_complete")):
+        return True
+
+    role = user_doc.get("role", "job_seeker")
+    has_name = bool(str(user_doc.get("full_name") or "").strip())
+    has_email = bool(str(user_doc.get("email") or "").strip())
+    has_avatar = bool(str(user_doc.get("avatar_url") or "").strip())
+
+    if role == "employer":
+        has_company = bool(str(user_doc.get("company_name") or "").strip())
+        has_contact = bool(str(user_doc.get("phone") or "").strip()) or has_email
+        return has_name and has_email and has_company and has_contact and has_avatar
+
+    # Job seeker: require core profile signals collected by onboarding.
+    has_contact = bool(str(user_doc.get("phone") or "").strip())
+    has_location = any(bool(str(user_doc.get(f) or "").strip()) for f in ["location", "city", "state", "country"])
+    has_career = bool(str(user_doc.get("career_level") or "").strip()) or bool(str(user_doc.get("experience_level") or "").strip()) or bool(str(user_doc.get("experience") or "").strip())
+    skills = user_doc.get("skills") or []
+    has_skills = isinstance(skills, list) and len(skills) > 0
+    has_education = any(bool(str(user_doc.get(f) or "").strip()) for f in ["institution_name", "degree", "education", "field_of_study"])
+    return has_name and has_email and has_contact and has_location and has_career and (has_skills or has_education) and has_avatar
+
+
+@router.get("/users", response_model=Dict[str, Any])
 async def list_users(
     role: Optional[UserRole] = Query(None),
     skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=100),
+    limit: int = Query(50, ge=1, le=1000),
     current_user: dict = Depends(require_roles([UserRole.ADMIN])),
 ):
     from app.core.database import db
@@ -58,13 +86,106 @@ async def list_users(
     query = {}
     if role:
         query["role"] = role.value
+    
+    # Exclude current admin from the list
+    query["_id"] = {"$ne": ObjectId(current_user["id"])}
         
+    # Get total count
+    total = await db.users.count_documents(query)
+    
+    # Get paginated users
     cursor = db.users.find(query).sort("created_at", -1).skip(skip).limit(limit)
     users = []
     async for user in cursor:
         user["id"] = str(user["_id"])
+        user.pop("_id", None)
+        # Never expose secrets or internal auth identifiers to the admin UI.
+        for sensitive_field in (
+            "password_hash",
+            "password",  # legacy bcrypt field used by seeded demo accounts
+            "google_id",
+            "reset_token",
+            "reset_token_expires",
+            "verification_token",
+            "otp",
+            "otp_expires",
+        ):
+            user.pop(sensitive_field, None)
+        # Determine active status: user must be active AND have completed onboarding
+        onboarding_done = _is_onboarding_complete(user)
+        user["is_active"] = user.get("is_active", True) and onboarding_done
+        user["onboarding_complete"] = onboarding_done
         users.append(user)
-    return users
+    
+    return {
+        "items": users,
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@router.get("/employers", response_model=Dict[str, Any])
+async def list_employers(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+    current_user: dict = Depends(require_roles([UserRole.ADMIN])),
+):
+    """List employer accounts together with their requisition counts.
+
+    Doing this server-side avoids paging the public jobs endpoint (which only
+    exposes published roles) and then miscounting drafts or closed roles.
+    """
+    from app.core.database import db
+
+    query = {"role": UserRole.EMPLOYER.value}
+    total = await db.users.count_documents(query)
+
+    job_counts: Dict[str, Dict[str, int]] = {}
+    pipeline = [
+        {
+            "$group": {
+                "_id": "$employer_id",
+                "jobs_count": {"$sum": 1},
+                "active_jobs_count": {
+                    "$sum": {
+                        "$cond": [
+                            {"$in": ["$status", ["active", "published"]]},
+                            1,
+                            0,
+                        ]
+                    }
+                },
+            }
+        }
+    ]
+    async for row in db.jobs.aggregate(pipeline):
+        job_counts[str(row["_id"])] = {
+            "jobs_count": row.get("jobs_count", 0),
+            "active_jobs_count": row.get("active_jobs_count", 0),
+        }
+
+    items = []
+    cursor = db.users.find(query).sort("created_at", -1).skip(skip).limit(limit)
+    async for user in cursor:
+        user_id = str(user["_id"])
+        counts = job_counts.get(user_id, {})
+        items.append(
+            {
+                "id": user_id,
+                "full_name": user.get("full_name"),
+                "email": user.get("email"),
+                "company_name": user.get("company_name") or user.get("full_name"),
+                "phone": user.get("phone"),
+                "avatar_url": user.get("avatar_url"),
+                "is_active": user.get("is_active", True),
+                "created_at": user.get("created_at"),
+                "jobs_count": counts.get("jobs_count", 0),
+                "active_jobs_count": counts.get("active_jobs_count", 0),
+            }
+        )
+
+    return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -95,9 +216,31 @@ async def delete_user(
     return None
 
 
-# ============================================================================
-# Audit Events
-# ============================================================================
+@router.patch("/users/{user_id}/toggle-status")
+async def toggle_user_status(
+    user_id: str,
+    current_user: dict = Depends(require_roles([UserRole.ADMIN])),
+):
+    """Toggle user active/inactive status."""
+    from app.core.database import db
+    
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="Invalid User ID format")
+    
+    if ObjectId(user_id) == ObjectId(current_user["id"]):
+        raise HTTPException(status_code=400, detail="Cannot modify your own status.")
+        
+    user = await db.users.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    new_status = not user.get("is_active", True)
+    await db.users.update_one(
+        {"_id": ObjectId(user_id)},
+        {"$set": {"is_active": new_status}}
+    )
+    
+    return {"id": user_id, "is_active": new_status}
 
 @router.get("/audit", response_model=AuditEventListResponse)
 async def get_audit_events(
@@ -509,20 +652,77 @@ async def get_screening_report_stats(
     total = await db.screening_reports.count_documents({})
     expired = await db.screening_reports.count_documents({"retention_until": {"$lte": now}})
     active = total - expired
-    
+
     status_counts = {}
     for status_val in [s.value for s in ScreeningReportStatus]:
         count = await db.screening_reports.count_documents({"status": status_val})
         if count > 0:
             status_counts[status_val] = count
-    
+
+    scored = [
+        doc.get("overall_score")
+        async for doc in db.screening_reports.find(
+            {"overall_score": {"$gt": 0}},
+            {"overall_score": 1},
+        )
+        if isinstance(doc.get("overall_score"), (int, float))
+    ]
+    avg_score = round((sum(scored) / len(scored)) * 100, 1) if scored else 0.0
+
     return {
         "total_reports": total,
         "active_reports": active,
         "expired_reports": expired,
+        "completed_reports": status_counts.get(ScreeningReportStatus.COMPLETED.value, 0),
+        "pending_reports": status_counts.get(ScreeningReportStatus.PENDING.value, 0),
+        "generating_reports": status_counts.get(ScreeningReportStatus.GENERATING.value, 0),
+        "failed_reports": status_counts.get(ScreeningReportStatus.FAILED.value, 0),
+        "overridden_reports": status_counts.get(ScreeningReportStatus.OVERRIDDEN.value, 0),
+        "avg_score": avg_score,
         "status_breakdown": status_counts,
         "retention_period_days": 730,
     }
+
+
+APPLICATION_STATUS_KEYS = (
+    "applied",
+    "reviewed",
+    "interviewing",
+    "accepted",
+    "rejected",
+    "withdrawn",
+)
+
+
+async def _application_status_counts() -> Dict[str, int]:
+    """Return a count for every canonical application status.
+
+    Stored documents occasionally contain legacy aliases (for example
+    ``screening``/``interview``). Those are folded into their canonical
+    counterparts so the admin dashboard does not silently show zeroes.
+    """
+    from app.core.database import db
+
+    pipeline = [{"$group": {"_id": "$status", "count": {"$sum": 1}}}]
+    raw_counts: Dict[str, int] = {}
+    async for doc in db.applications.aggregate(pipeline):
+        raw_counts[str(doc["_id"] or "applied").lower()] = doc["count"]
+
+    aliases = {
+        "screening": "reviewed",
+        "under_review": "reviewed",
+        "interview": "interviewing",
+        "offer": "accepted",
+        "hired": "accepted",
+    }
+    counts = {key: 0 for key in APPLICATION_STATUS_KEYS}
+    for status, count in raw_counts.items():
+        canonical = aliases.get(status, status)
+        if canonical in counts:
+            counts[canonical] += count
+        else:
+            counts["applied"] += count
+    return counts
 
 
 @router.get("/stats")
@@ -538,10 +738,14 @@ async def get_system_stats(
     total_admins = await db.users.count_documents({"role": UserRole.ADMIN.value})
     
     total_jobs = await db.jobs.count_documents({})
-    active_jobs = await db.jobs.count_documents({"status": "active"})
-    
+    active_jobs = await db.jobs.count_documents({"status": {"$in": ["active", "published"]}})
+    closed_jobs = await db.jobs.count_documents({"status": "closed"})
+    draft_jobs = await db.jobs.count_documents({"status": "draft"})
+    paused_jobs = await db.jobs.count_documents({"status": "paused"})
+
     total_applications = await db.applications.count_documents({})
-    
+    application_counts = await _application_status_counts()
+
     return {
         "users": {
             "total": total_users,
@@ -552,12 +756,24 @@ async def get_system_stats(
         "jobs": {
             "total": total_jobs,
             "active": active_jobs,
-            "closed": total_jobs - active_jobs
+            "closed": closed_jobs,
+            "draft": draft_jobs,
+            "paused": paused_jobs
         },
         "applications": {
-            "total": total_applications
+            "total": total_applications,
+            **application_counts,
         }
     }
+
+
+@router.get("/applications/stats")
+async def get_application_stats(
+    current_user: dict = Depends(require_roles([UserRole.ADMIN])),
+):
+    """Get application statistics with the canonical status breakdown."""
+    counts = await _application_status_counts()
+    return {"total": sum(counts.values()), **counts}
 
 
 from app.core.database import db

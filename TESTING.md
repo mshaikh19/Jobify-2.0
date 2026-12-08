@@ -21,7 +21,11 @@
 
 ## Full Test Suite Breakdown (71 Backend Tests + Frontend Checks)
 
-- **Testing Method:** **Mock-Isolated Unit & Rule-Based Testing** paired with **IR Evaluation Benchmarking** (`NDCG@k`, `MRR`, `Precision@k`) and **Static/Build Verification**.
+- **Testing Method:**
+  - **Mock-Isolated Unit & Rule-Based Testing**
+  - **Integrated Testing** (live endpoint smoke tests for auth, admin, talent match, screening, messaging, data retention; LLM integration tests; database & seeding verification)
+  - **Static/Build Verification** (frontend build + lint, backend pytest suite)
+  - **Automated Test Scripts** (debug/smoke scripts for reproducible demo data)
 
 | Test File                                       | Count | Testing Type & Coverage                                                                                                                      |
 | ----------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |

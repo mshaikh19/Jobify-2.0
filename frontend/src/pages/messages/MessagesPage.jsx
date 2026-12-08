@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { io } from "socket.io-client";
 import { messagesAPI } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
@@ -21,11 +22,15 @@ export default function MessagesPage({
   const currentUserName = currentUser?.full_name || "You";
   const currentUserId = currentUser?.id || "";
 
+  const [searchParams] = useSearchParams();
+  const urlThreadId = searchParams.get("thread");
+  const urlDraft = searchParams.get("draft");
+
   const [socket, setSocket] = useState(null);
   const [conversations, setConversations] = useState([]);
   const [messages, setMessages] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
-  const [inputText, setInputText] = useState("");
+  const [inputText, setInputText] = useState(urlDraft ? decodeURIComponent(urlDraft) : "");
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -121,11 +126,12 @@ export default function MessagesPage({
   };
 
   useEffect(() => {
-    if (initialThreadId && conversations.length > 0 && !activeConversation) {
-      const conv = conversations.find((c) => c.id === initialThreadId);
+    const targetThreadId = initialThreadId || urlThreadId;
+    if (targetThreadId && conversations.length > 0 && !activeConversation) {
+      const conv = conversations.find((c) => c.id === targetThreadId);
       if (conv) selectConversation(conv);
     }
-  }, [initialThreadId, conversations.length, activeConversation]);
+  }, [initialThreadId, urlThreadId, conversations.length, activeConversation]);
 
   const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
@@ -193,7 +199,7 @@ export default function MessagesPage({
         </div>
       )}
 
-      <div className="bg-surface-container-lowest rounded-3xl p-6 md:p-8 border border-surface-container-high shadow-xs">
+      <div className="mt-8 bg-surface-container-lowest rounded-3xl p-6 md:p-8 border border-surface-container-high shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/20 text-secondary-container text-xs font-bold uppercase tracking-wider mb-2">
@@ -232,8 +238,15 @@ export default function MessagesPage({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-4 space-y-4">
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "320px minmax(0, 1fr)",
+          gap: "1.5rem",
+          alignItems: "stretch",
+        }}
+      >
+        <div className="space-y-4">
           <div className="flex items-center justify-between mb-4 pb-2 border-b border-surface-container-low">
             <h2 className="font-headline-sm text-sm font-bold text-primary">
               Recruiter Messages
@@ -331,6 +344,91 @@ export default function MessagesPage({
                   </button>
                 );
               })
+            )}
+          </div>
+
+          {/* Chat panel */}
+          <div className="min-w-0 bg-surface-container-lowest rounded-2xl border border-surface-container-high shadow-xs flex flex-col min-h-[520px]">
+            {activeConversation ? (
+              <>
+                <div className="px-5 py-4 border-b border-surface-container-high flex items-center justify-between">
+                  <div>
+                    <h3 className="font-headline-sm text-base font-bold text-primary">
+                      {activeConversation.participant_names.find(
+                        (_, i) => activeConversation.participant_ids[i] !== currentUserId,
+                      ) || "Conversation"}
+                    </h3>
+                    <p className="text-[10px] text-on-surface-variant">
+                      {activeConversation.role_context || activeConversation.company_name || "Direct message"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 max-h-[420px]">
+                  {messages.length === 0 ? (
+                    <div className="text-center text-xs text-on-surface-variant py-12">
+                      No messages yet. Say hello!
+                    </div>
+                  ) : (
+                    messages.map((m) => {
+                      const mine = m.sender_id === currentUserId;
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex ${mine ? "justify-end" : "justify-start"}`}
+                        >
+                          <div
+                            className={`max-w-[75%] px-3 py-2 rounded-2xl text-xs ${
+                              mine
+                                ? "bg-primary text-on-primary rounded-br-sm"
+                                : "bg-surface-container-low text-on-surface rounded-bl-sm"
+                            }`}
+                          >
+                            <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                            <span
+                              className={`block mt-1 text-[9px] ${
+                                mine ? "text-on-primary/70" : "text-on-surface-variant/70"
+                              }`}
+                            >
+                              {formatTime(m.created_at)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+                <form
+                  onSubmit={handleSendMessage}
+                  className="px-5 py-3 border-t border-surface-container-high flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    placeholder="Type a message..."
+                    className="flex-1 px-3 py-2 rounded-xl bg-surface-container-low text-xs text-on-surface border border-surface-container-high focus:outline-none focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold hover:bg-primary/90 transition-colors disabled:opacity-50"
+                    disabled={!inputText.trim()}
+                  >
+                    Send
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-center p-8">
+                <div>
+                  <span className="material-symbols-outlined text-4xl text-on-surface-variant/40 mb-3 block">
+                    chat_bubble_outline
+                  </span>
+                  <p className="text-sm text-on-surface-variant">
+                    Select a conversation to start chatting.
+                  </p>
+                </div>
+              </div>
             )}
           </div>
         </div>

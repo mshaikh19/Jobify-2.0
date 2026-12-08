@@ -51,6 +51,7 @@ class TeamMemberResponse(BaseModel):
     joined_at: Optional[datetime] = None
     invited_at: Optional[datetime] = None
     invited_by: Optional[str] = None
+    email_status: Optional[str] = None
 
 
 class TeamResponse(BaseModel):
@@ -155,7 +156,9 @@ async def invite_member(
     existing_user = await db.users.find_one({"email": invite.email})
     
     now = datetime.now(timezone.utc)
+    member_id = str(ObjectId())
     new_member = {
+        "id": member_id,
         "user_id": str(existing_user["_id"]) if existing_user else None,
         "email": invite.email,
         "full_name": invite.full_name or (existing_user.get("full_name") if existing_user else invite.email.split("@")[0]),
@@ -178,8 +181,9 @@ async def invite_member(
     )
     
     # Send invitation email if requested
+    email_status: Optional[str] = None
     if invite.send_invitation_email:
-        send_invite_email(
+        _, email_status = send_invite_email(
             to_email=invite.email,
             inviter_name=current_user.get("full_name", "A teammate"),
             inviter_email=current_user.get("email", ""),
@@ -187,7 +191,7 @@ async def invite_member(
             welcome_message=invite.welcome_message,
         )
     
-    new_member["id"] = str(ObjectId())
+    new_member["email_status"] = email_status
     return new_member
 
 
@@ -202,16 +206,29 @@ async def update_member(
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
     
+    # Ensure all members have a persistent id stored in MongoDB
+    members = team.get("members", [])
+    needs_id_fix = False
+    for member in members:
+        if not member.get("id"):
+            member["id"] = str(ObjectId())
+            needs_id_fix = True
+    if needs_id_fix:
+        await db.teams.update_one(
+            {"_id": ObjectId(team["_id"]) if "_id" in team else ObjectId(team["id"])},
+            {"$set": {"members": members, "updated_at": datetime.now(timezone.utc)}}
+        )
+    
     member_index = None
-    for i, member in enumerate(team.get("members", [])):
-        if member.get("id") == member_id or str(member.get("_id", ObjectId())) == member_id:
+    for i, member in enumerate(members):
+        if member.get("id") == member_id:
             member_index = i
             break
     
     if member_index is None:
         raise HTTPException(status_code=404, detail="Member not found")
     
-    member = team["members"][member_index]
+    member = members[member_index]
     
     # Prevent owner from being demoted
     if member.get("role") == "owner" and update.role and update.role != "owner":
@@ -247,16 +264,29 @@ async def remove_member(
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
     
+    # Ensure all members have a persistent id stored in MongoDB
+    members = team.get("members", [])
+    needs_id_fix = False
+    for member in members:
+        if not member.get("id"):
+            member["id"] = str(ObjectId())
+            needs_id_fix = True
+    if needs_id_fix:
+        await db.teams.update_one(
+            {"_id": ObjectId(team["_id"]) if "_id" in team else ObjectId(team["id"])},
+            {"$set": {"members": members, "updated_at": datetime.now(timezone.utc)}}
+        )
+    
     member_index = None
-    for i, member in enumerate(team.get("members", [])):
-        if member.get("id") == member_id or str(member.get("_id", ObjectId())) == member_id:
+    for i, member in enumerate(members):
+        if member.get("id") == member_id:
             member_index = i
             break
     
     if member_index is None:
         raise HTTPException(status_code=404, detail="Member not found")
     
-    member = team["members"][member_index]
+    member = members[member_index]
     
     # Prevent owner from being removed
     if member.get("role") == "owner":
@@ -264,7 +294,7 @@ async def remove_member(
     
     await db.teams.update_one(
         {"_id": ObjectId(team["_id"]) if "_id" in team else ObjectId(team["id"])},
-        {"$pull": {"members": {"$or": [{"id": member_id}, {"_id": ObjectId(member_id)}]}}, "$set": {"updated_at": datetime.now(timezone.utc)}}
+        {"$pull": {"members": {"id": member_id}}, "$set": {"updated_at": datetime.now(timezone.utc)}}
     )
 
 
@@ -278,16 +308,29 @@ async def resend_invite(
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
     
+    # Ensure all members have a persistent id stored in MongoDB
+    members = team.get("members", [])
+    needs_id_fix = False
+    for member in members:
+        if not member.get("id"):
+            member["id"] = str(ObjectId())
+            needs_id_fix = True
+    if needs_id_fix:
+        await db.teams.update_one(
+            {"_id": ObjectId(team["_id"]) if "_id" in team else ObjectId(team["id"])},
+            {"$set": {"members": members, "updated_at": datetime.now(timezone.utc)}}
+        )
+    
     member_index = None
-    for i, member in enumerate(team.get("members", [])):
-        if member.get("id") == member_id or str(member.get("_id", ObjectId())) == member_id:
+    for i, member in enumerate(members):
+        if member.get("id") == member_id:
             member_index = i
             break
     
     if member_index is None:
         raise HTTPException(status_code=404, detail="Member not found")
     
-    member = team["members"][member_index]
+    member = members[member_index]
     
     now = datetime.now(timezone.utc)
     member["invited_at"] = now
@@ -299,7 +342,8 @@ async def resend_invite(
     )
     
     # Resend invitation email
-    send_invite_email(
+    email_status: Optional[str] = None
+    _, email_status = send_invite_email(
         to_email=member.get("email", ""),
         inviter_name=current_user.get("full_name", "A teammate"),
         inviter_email=current_user.get("email", ""),
@@ -307,4 +351,5 @@ async def resend_invite(
         welcome_message=member.get("welcome_message"),
     )
     
+    member["email_status"] = email_status
     return member

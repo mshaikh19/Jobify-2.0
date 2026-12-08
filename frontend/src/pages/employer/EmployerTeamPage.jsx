@@ -190,7 +190,14 @@ export default function EmployerTeamPage({ user, onNavigate }) {
       });
       localStorage.removeItem('employer_team_invite_form');
       setErrors({});
-      showSuccess(`Invitation sent to ${inviteForm.email}`);
+      const emailStatus = res.data.email_status;
+      if (emailStatus === 'skipped') {
+        showSuccess(`Invitation saved for ${inviteForm.email}. Email not sent (SMTP not configured).`);
+      } else if (emailStatus === 'failed') {
+        showSuccess(`Invitation saved for ${inviteForm.email}. Email delivery failed.`);
+      } else {
+        showSuccess(`Invitation sent to ${inviteForm.email}`);
+      }
     } catch (err) {
       setErrors({ submit: err.response?.data?.detail || 'Failed to send invitation' });
     } finally {
@@ -249,7 +256,14 @@ export default function EmployerTeamPage({ user, onNavigate }) {
     try {
       const res = await teamsAPI.resendInvite(memberId);
       setTeamMembers(prev => prev.map(m => m.id === memberId ? res.data : m));
-      showSuccess('Invitation resent');
+      const emailStatus = res.data.email_status;
+      if (emailStatus === 'skipped') {
+        showSuccess('Invitation resent. Email not sent (SMTP not configured).');
+      } else if (emailStatus === 'failed') {
+        showSuccess('Invitation resent. Email delivery failed.');
+      } else {
+        showSuccess('Invitation resent');
+      }
     } catch (err) {
       showError(err.response?.data?.detail || 'Failed to resend invitation');
     }

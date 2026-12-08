@@ -99,8 +99,10 @@ def test_status_transitions_enforce_lifecycle():
 def test_serialization_backfills_legacy_jobs_and_claims():
     job = _serialize_job(make_job(status="active", salary_min=100000, salary_max=180000))
     assert job["status"] == "published"
-    assert job["work_arrangement"] == "onsite"
-    assert job["seniority"] == "mid"
+    # Responses use the canonical display labels declared by WorkArrangement and
+    # SeniorityLevel; legacy inputs (e.g. "onsite") are normalized to these.
+    assert job["work_arrangement"] == "On-site"
+    assert job["seniority"] == "Mid level"
     assert job["compensation_disclosed"] is True
     assert "₹" in (job["salary_display"] or "")
     assert job["location_source"] == "Employer-provided"

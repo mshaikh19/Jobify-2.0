@@ -24,7 +24,7 @@ function applicationBlocker(job) {
   return null;
 }
 
-export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) {
+export default function JobApplyModal({ job, onClose, onApplySuccess }) {
   const { showError, showSuccess } = useToast();
   const [requisition, setRequisition] = useState(job);
   const [resumeFile, setResumeFile] = useState(null);
@@ -42,15 +42,13 @@ export default function JobApplyModal({ job, isOpen, onClose, onApplySuccess }) 
   // lifecycle state may have changed since the job card was rendered.
   const jobId = job?.id;
   useEffect(() => {
-    if (!isOpen || !jobId) return undefined;
+    if (!jobId) return undefined;
     let cancelled = false;
     jobsAPI.get(jobId)
       .then((res) => { if (!cancelled && res.data) setRequisition(res.data); })
       .catch(() => { /* Keep the job card's data if the detail call fails. */ });
     return () => { cancelled = true; };
-  }, [isOpen, jobId]);
-
-  if (!isOpen || !job) return null;
+  }, [jobId]);
 
   const questions = requisition?.screening_questions || [];
   const blocker = applicationBlocker(requisition);

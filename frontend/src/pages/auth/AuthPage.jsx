@@ -100,6 +100,10 @@ export default function AuthPage({ onLoginSuccess }) {
     let cancelled = false;
     const initialise = () => {
       if (cancelled || !window.google?.accounts?.id) return;
+      // Disable any existing instance first
+      if (window.google.accounts.id.disableAutoSelect) {
+        window.google.accounts.id.disableAutoSelect();
+      }
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: handleGoogleCredential,
@@ -134,6 +138,10 @@ export default function AuthPage({ onLoginSuccess }) {
     return () => {
       cancelled = true;
       script.removeEventListener("load", initialise);
+      // Cleanup GSI instance
+      if (window.google?.accounts?.id?.disableAutoSelect) {
+        window.google.accounts.id.disableAutoSelect();
+      }
     };
     // Re-initialise when the selected role changes so first-time accounts get
     // the role the person chose on this form.

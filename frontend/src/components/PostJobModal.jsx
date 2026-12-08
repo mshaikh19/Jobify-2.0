@@ -19,8 +19,10 @@ const INTERVIEW_TYPE_OPTIONS = [
   { value: 'phone', label: 'Phone screen' },
   { value: 'technical', label: 'Technical' },
   { value: 'behavioral', label: 'Behavioral' },
+  { value: 'managerial', label: 'Hiring Manager' },
   { value: 'panel', label: 'Panel' },
   { value: 'take_home', label: 'Take-home' },
+  { value: 'final', label: 'Final Review' },
   { value: 'offer', label: 'Offer' },
 ];
 
@@ -354,6 +356,26 @@ const EMPTY_CERTIFICATION = { name: '', issuing_organization: '', year_obtained:
 const EMPTY_LANGUAGE = { language: '', proficiency: '' };
 const EMPTY_MEMBER = { name: '', email: '', role: 'Hiring manager' };
 
+// Helper functions for drag-and-drop reordering
+const reorderArray = (array, fromIndex, toIndex) => {
+  const newArray = [...array];
+  const [removed] = newArray.splice(fromIndex, 1);
+  newArray.splice(toIndex, 0, removed);
+  return newArray;
+};
+
+const getDragAfterElement = (container, y) => {
+  const draggableElements = [...container.querySelectorAll('[draggable="true"]:not(.dragging)')];
+  return draggableElements.reduce((closest, child) => {
+    const box = child.getBoundingClientRect();
+    const offset = y - box.top - box.height / 2;
+    if (offset < 0 && offset > closest.offset) {
+      return { offset: offset, element: child };
+    }
+    return closest;
+  }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
+};
+
 const INITIAL_FORM = {
   // Step 1
   title: '',
@@ -405,7 +427,6 @@ const INITIAL_FORM = {
   // Step 6 (was Step 5)
   application_deadline: '',
   // Step 7 (was Step 6)
-  interview_stages: [{ ...EMPTY_STAGE, name: 'Recruiter screen', type: 'screen' }],
   screening_questions: [],
   // Step 8 (was Step 7)
   hiring_team: [],
@@ -419,7 +440,12 @@ const INITIAL_FORM = {
   target_hiring_date: '',
   number_of_vacancies: 1,
   hiring_reason: '',
-  interview_pipeline_stages: [],
+  interview_pipeline_stages: [
+    { ...EMPTY_STAGE, name: 'Recruiter Screen', type: 'screen' },
+    { ...EMPTY_STAGE, name: 'Technical Interview', type: 'technical' },
+    { ...EMPTY_STAGE, name: 'Hiring Manager Interview', type: 'managerial' },
+    { ...EMPTY_STAGE, name: 'Final Review', type: 'final' },
+  ],
   internal_requisition_notes: '',
 
   // Step 7: Screening & Evaluation
@@ -1273,6 +1299,12 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
       // Step 4: Application Deadline
       application_deadline: template.application_deadline || prev.application_deadline,
       // Step 5: Screening & Interview
+      interview_pipeline_stages: (template.interview_stages || []).map((stage, index) => ({
+        name: stage.name,
+        type: stage.type,
+        duration_minutes: stage.duration_minutes ?? 30,
+        description: stage.description || '',
+      })),
       interview_stages: (template.interview_stages || []).map((stage, index) => ({
         name: stage.name,
         type: stage.type,
@@ -1460,7 +1492,7 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
     must_have_skills: splitList(formData.must_have_skills),
     nice_to_have_skills: splitList(formData.nice_to_have_skills),
     category: formData.category,
-    interview_stages: formData.interview_stages
+    interview_stages: formData.interview_pipeline_stages
       .filter((stage) => stage.name.trim())
       .map((stage, index) => ({
         name: stage.name.trim(),
@@ -2547,7 +2579,7 @@ function Step6Hiring({ formData, setField, setArrayItem, removeArrayItem, errors
           
           <button
             type="button"
-            onClick={() => setField('interview_pipeline_stages', [...formData.interview_pipeline_stages, { name: '', type: 'technical', duration_minutes: 30 }])}
+            onClick={() => setField('interview_pipeline_stages', [...formData.interview_pipeline_stages, { ...EMPTY_STAGE }])}
             className="px-4 py-2 rounded-full border border-surface-container-high text-xs font-bold text-primary hover:bg-surface-container transition-colors"
           >
             + Add interview stage

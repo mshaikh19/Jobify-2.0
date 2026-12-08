@@ -44,7 +44,7 @@ class ScreeningLLMClient:
         from app.schemas.screening import AIModelConfig
         self.config = config or AIModelConfig(
             provider="google",
-            model_name="gemini-1.5-flash",
+            model_name="gemini-3.5-flash-lite",
             temperature=0.1,
             max_tokens=2048,
             timeout_seconds=30,
@@ -60,17 +60,38 @@ class ScreeningLLMClient:
         if genai is None:
             raise ValueError("google-genai package is not installed")
         
-        api_key = os.getenv("GEMINI_API_KEY", "")
+        api_key = os.getenv("GEMINI_API_KEY", "") or getattr(settings, "GEMINI_API_KEY", "")
         service_account_path = os.getenv("GEMINI_SERVICE_ACCOUNT_PATH", "")
         
         try:
+            # Prefer the AI Studio API key; a service account requires Vertex AI
+            # to be enabled for the project.
+            if api_key:
+                return genai.Client(api_key=api_key)
+
             if service_account_path and os.path.exists(service_account_path):
-                client = genai.Client.from_service_account_json(service_account_path)
-            elif api_key:
-                client = genai.Client(api_key=api_key)
-            else:
-                raise ValueError("No GEMINI_API_KEY or GEMINI_SERVICE_ACCOUNT_PATH configured")
-            return client
+                from google.oauth2 import service_account
+
+                with open(service_account_path, encoding="utf-8") as fh:
+                    account_info = json.load(fh)
+
+                credentials = service_account.Credentials.from_service_account_file(
+                    service_account_path,
+                    scopes=["https://www.googleapis.com/auth/cloud-platform"],
+                )
+                project = (
+                    os.getenv("GOOGLE_CLOUD_PROJECT")
+                    or account_info.get("project_id")
+                )
+                location = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+                return genai.Client(
+                    vertexai=True,
+                    project=project,
+                    location=location,
+                    credentials=credentials,
+                )
+
+            raise ValueError("No GEMINI_API_KEY or GEMINI_SERVICE_ACCOUNT_PATH configured")
         except Exception as e:
             raise ValueError(f"Failed to initialize LLM client: {e}")
     
@@ -169,7 +190,7 @@ class AIScreeningService:
         from app.schemas.screening import AIModelConfig
         self.llm = ScreeningLLMClient(AIModelConfig(
             provider="google",
-            model_name="gemini-1.5-flash",
+            model_name="gemini-3.5-flash-lite",
             temperature=0.1,
             max_tokens=2048,
             timeout_seconds=30,
