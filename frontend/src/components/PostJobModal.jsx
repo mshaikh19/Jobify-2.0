@@ -1602,6 +1602,8 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
     const stepErrors = validateStep(currentStep);
     if (Object.keys(stepErrors).length > 0) {
       setErrors(stepErrors);
+      const firstError = Object.values(stepErrors)[0];
+      if (firstError) showError(firstError);
       return;
     }
     setErrors({});

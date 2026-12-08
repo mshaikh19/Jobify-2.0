@@ -406,6 +406,47 @@ export default function App() {
 
   const savedJobIds = savedJobs.map(s => s.job_id || s.id);
 
+  const handleToggleSave = async (job) => {
+    const jobId = job.id || job.job_id;
+    const isSaved = savedJobIds.includes(jobId);
+    try {
+      if (isSaved) {
+        await savedJobsAPI.remove(jobId);
+        setSavedJobs(prev => prev.filter(s => (s.job_id || s.id) !== jobId));
+        showToast(`Removed "${job.title}" from saved jobs.`);
+      } else {
+        const res = await savedJobsAPI.save(jobId);
+        setSavedJobs(prev => [res.data || { id: jobId, job_id: jobId, ...job }, ...prev]);
+        showToast(`Saved "${job.title}"!`);
+      }
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      showToast(typeof detail === 'string' ? detail : 'Could not update saved jobs.');
+    }
+  };
+
+  const runJobSearch = async (updates = {}) => {
+    const nextCriteria = { ...searchCriteria, ...updates };
+    if (!Object.prototype.hasOwnProperty.call(updates, 'page')) nextCriteria.page = 1;
+    setSearchCriteria(nextCriteria);
+    setLoading(true);
+    try {
+      const response = await jobsAPI.search(buildJobSearchParams(nextCriteria));
+      setJobs(response.data?.items || []);
+      setSearchPagination(response.data?.pagination || EMPTY_PAGINATION);
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d?.msg || JSON.stringify(d)).join(', ')
+        : typeof detail === 'object' && detail !== null
+          ? detail.msg || JSON.stringify(detail)
+          : detail || err.message || 'Job search failed.';
+      showToast(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3500);
@@ -414,6 +455,14 @@ export default function App() {
   const openApplyModal = (job) => {
     setApplyModalSession((value) => value + 1);
     setApplyModalJob(job);
+  };
+
+  const handleApplySuccess = (newApp) => {
+    if (newApp) {
+      setApplications((prev) => [newApp, ...prev]);
+    }
+    setApplyModalJob(null);
+    showToast('Application submitted!');
   };
 
   const onNavigate = (tab) => {
@@ -433,7 +482,7 @@ export default function App() {
       'screening_review': '/employer/screening',
       'team': '/employer/team',
       'data_retention': '/employer/data-retention',
-      'messages': '/messages',
+      'messages': currentRole === 'employer' ? '/employer/messages' : '/messages',
     };
     if (routeMap[tab]) {
       window.location.href = routeMap[tab];
@@ -462,7 +511,24 @@ export default function App() {
             {/* Public routes */}
             <Route path="/auth" element={<PublicRoute><AuthPage onLoginSuccess={handleLoginSuccess} /></PublicRoute>} />
             <Route path="/auth/callback" element={<AuthCallbackPage onLoginSuccess={handleLoginSuccess} />} />
-            <Route path="/" element={<LandingPage jobs={jobs} onNavigate={onNavigate} onOpenApply={openApplyModal} />} />
+            <Route
+              path="/"
+              element={
+                <LandingPage
+                  jobs={jobs}
+                  searchCriteria={searchCriteria}
+                  totalJobs={searchPagination.total || jobs.length}
+                  onSearch={(criteria) => {
+                    runJobSearch(criteria);
+                    onNavigate('explore');
+                  }}
+                  onNavigate={onNavigate}
+                  onSelectJob={openApplyModal}
+                  onApplyJob={openApplyModal}
+                  onOpenApply={openApplyModal}
+                />
+              }
+            />
 
             {/* Protected routes - Candidate */}
             <Route
@@ -481,6 +547,12 @@ export default function App() {
                     jobs={jobs}
                     applications={applications}
                     savedJobs={savedJobs}
+                    user={user}
+                    onUserUpdate={(updatedUser) => {
+                      setUser(updatedUser);
+                      localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
+                    }}
+                    onSelectJob={openApplyModal}
                     onOpenApply={openApplyModal}
                     onNavigate={onNavigate}
                     fetchDashboardData={fetchDashboardData}
@@ -494,10 +566,18 @@ export default function App() {
                 <ProtectedRoute requiredRole="job_seeker">
                   <ExploreJobsPage
                     jobs={jobs}
+                    user={user}
+                    savedJobIds={savedJobIds}
                     searchCriteria={searchCriteria}
                     setSearchCriteria={setSearchCriteria}
+                    pagination={searchPagination}
                     searchPagination={searchPagination}
+                    loading={loading}
+                    onSearch={runJobSearch}
+                    onToggleSave={handleToggleSave}
+                    onApplyJob={openApplyModal}
                     onOpenApply={openApplyModal}
+                    onNavigate={onNavigate}
                     fetchDashboardData={fetchDashboardData}
                   />
                 </ProtectedRoute>
@@ -560,6 +640,8 @@ export default function App() {
               element={
                 <ProtectedRoute requiredRole="job_seeker">
                   <CandidateMessagesPage
+                    currentRole={currentRole}
+                    applications={applications}
                     activeThreadId={activeThreadId}
                     setActiveThreadId={setActiveThreadId}
                     onNavigate={onNavigate}
@@ -648,6 +730,7 @@ export default function App() {
               element={
                 <ProtectedRoute requiredRole="employer">
                   <MessagesPage
+                    currentRole={currentRole}
                     applications={applications}
                     activeThreadId={activeThreadId}
                     setActiveThreadId={setActiveThreadId}
@@ -698,7 +781,7 @@ export default function App() {
             job={applyModalJob}
             session={applyModalSession}
             onClose={() => setApplyModalJob(null)}
-            onSubmit={handleApplySubmit}
+            onApplySuccess={handleApplySuccess}
             user={user}
             isAuthenticated={isAuthenticated}
             savedJobIds={savedJobIds}

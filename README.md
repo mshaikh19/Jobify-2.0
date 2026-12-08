@@ -98,6 +98,7 @@ flowchart LR
 - **Signal separation:** verified skill evidence is stored separately from semantic match scores with an explicit disclosure.
 
 ### 6. Realtime Messaging & Workflow Notifications
+
 - Socket.IO + REST messaging with strict participant authorization, sliding-window rate limiting (`429 Too Many Requests`), abuse reporting (`POST /api/v1/messages/report`), and persisted unread counts (`GET /api/v1/messages/unread-count`).
 - In-app notifications and per-user notification preferences (`GET/PUT /api/v1/notifications/preferences`).
 
@@ -174,18 +175,18 @@ npm --prefix frontend run lint
 
 ## Key API Routes (`/api/v1`)
 
-| Domain | Method & Route | Purpose |
-| --- | --- | --- |
-| **Auth** | `POST /auth/register`, `POST /auth/json-login`, `POST /auth/google` | Account registration, JWT login, Google OAuth |
-| **Jobs** | `GET /jobs`, `POST /jobs`, `PATCH /jobs/{id}/status`, `POST /jobs/{id}/duplicate` | Search, create, lifecycle transitions, clone |
-| **Templates** | `GET /jobs/templates`, `POST /jobs/templates`, `POST /jobs/templates/{id}/create` | Reusable requisition templates |
-| **Applications** | `POST /applications`, `GET /applications/my`, `DELETE /applications/{id}` | Apply with screening answers, view, withdraw (retained 365d) |
-| **Talent Matching** | `GET /talent/match/{job_id}`, `GET /talent/recommended-jobs`, `POST /talent/feedback`, `GET /talent/health` | Semantic matching, feedback, observability |
-| **Pipeline** | `GET/PUT /pipeline/jobs/{id}/stages`, `POST /pipeline/applications/{id}/transition` | Configurable stages, concurrency-safe moves |
-| **Collaboration** | `POST /pipeline/applications/{id}/scorecards`, `POST /pipeline/applications/{id}/notes`, `POST /pipeline/applications/{id}/tasks` | Scorecards, internal/public notes, tasks, history |
-| **Verification** | `POST /verification/portfolio`, `GET /verification/challenges`, `POST /verification/challenges/submit`, `GET /verification/candidates/{id}/evidence` | Portfolio links & isolated micro-tasks |
-| **Messaging** | `GET/POST /messages/conversations`, `GET /messages/unread-count`, `POST /messages/report` | Participant-checked messaging & abuse reports |
-| **Notifications** | `GET /notifications`, `POST /notifications/read-all`, `GET/PUT /notifications/preferences` | In-app feed & preferences |
+| Domain              | Method & Route                                                                                                                                       | Purpose                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Auth**            | `POST /auth/register`, `POST /auth/json-login`, `POST /auth/google`                                                                                  | Account registration, JWT login, Google OAuth                |
+| **Jobs**            | `GET /jobs`, `POST /jobs`, `PATCH /jobs/{id}/status`, `POST /jobs/{id}/duplicate`                                                                    | Search, create, lifecycle transitions, clone                 |
+| **Templates**       | `GET /jobs/templates`, `POST /jobs/templates`, `POST /jobs/templates/{id}/create`                                                                    | Reusable requisition templates                               |
+| **Applications**    | `POST /applications`, `GET /applications/my`, `DELETE /applications/{id}`                                                                            | Apply with screening answers, view, withdraw (retained 365d) |
+| **Talent Matching** | `GET /talent/match/{job_id}`, `GET /talent/recommended-jobs`, `POST /talent/feedback`, `GET /talent/health`                                          | Semantic matching, feedback, observability                   |
+| **Pipeline**        | `GET/PUT /pipeline/jobs/{id}/stages`, `POST /pipeline/applications/{id}/transition`                                                                  | Configurable stages, concurrency-safe moves                  |
+| **Collaboration**   | `POST /pipeline/applications/{id}/scorecards`, `POST /pipeline/applications/{id}/notes`, `POST /pipeline/applications/{id}/tasks`                    | Scorecards, internal/public notes, tasks, history            |
+| **Verification**    | `POST /verification/portfolio`, `GET /verification/challenges`, `POST /verification/challenges/submit`, `GET /verification/candidates/{id}/evidence` | Portfolio links & isolated micro-tasks                       |
+| **Messaging**       | `GET/POST /messages/conversations`, `GET /messages/unread-count`, `POST /messages/report`                                                            | Participant-checked messaging & abuse reports                |
+| **Notifications**   | `GET /notifications`, `POST /notifications/read-all`, `GET/PUT /notifications/preferences`                                                           | In-app feed & preferences                                    |
 
 ---
 

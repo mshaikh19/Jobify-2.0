@@ -30,26 +30,42 @@ export default function MessagesPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const messagesEndRef = useRef(null);
+  const activeConversationRef = useRef(null);
+
+  useEffect(() => {
+    activeConversationRef.current = activeConversation;
+  }, [activeConversation]);
 
   useEffect(() => {
     if (!token) {
       setLoading(false);
       return;
     }
+    fetchConversations();
     const newSocket = io(SOCKET_URL, {
       auth: { token },
       transports: ["websocket", "polling"],
+      reconnection: true,
     });
     newSocket.on("connect", () => {
-      console.log("Socket.IO connected");
+      setError(null);
+      if (activeConversationRef.current) {
+        newSocket.emit("join_room", {
+          conversation_id: activeConversationRef.current.id,
+          user_id: currentUserId,
+        });
+      }
       fetchConversations();
     });
     newSocket.on("disconnect", () => {
       console.log("Socket.IO disconnected");
     });
     newSocket.on("new_message", (msg) => {
-      if (activeConversation && msg.conversation_id === activeConversation.id) {
-        setMessages((prev) => [...prev, msg]);
+      const current = activeConversationRef.current;
+      if (current && msg.conversation_id === current.id) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
+        );
         scrollToBottom();
       }
       fetchConversations();
@@ -62,7 +78,7 @@ export default function MessagesPage({
     return () => {
       newSocket.disconnect();
     };
-  }, [token, activeConversation]);
+  }, [token]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -111,21 +127,30 @@ export default function MessagesPage({
     }
   }, [initialThreadId, conversations.length, activeConversation]);
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
-    if (!inputText.trim() || !activeConversation || !socket) return;
+    if (!inputText.trim() || !activeConversation) return;
+    const text = inputText.trim();
     const messageData = {
       conversation_id: activeConversation.id,
       sender_id: currentUserId,
       sender_name: currentUserName,
       sender_role: currentRole,
-      text: inputText.trim(),
+      text,
     };
-    socket.emit("send_message", messageData);
-    messagesAPI
-      .sendMessage(activeConversation.id, messageData)
-      .catch((err) => showError("Failed to send message. Please try again."));
     setInputText("");
+    if (socket?.connected) {
+      socket.emit("send_message", messageData);
+    }
+    try {
+      const res = await messagesAPI.sendMessage(activeConversation.id, messageData);
+      if (res?.data && !socket?.connected) {
+        setMessages((prev) => [...prev, res.data]);
+        scrollToBottom();
+      }
+    } catch (err) {
+      showError("Failed to send message. Please try again.");
+    }
   };
 
   const formatTime = (isoString) => {
