@@ -509,7 +509,24 @@ export default function App() {
             {/* Public routes */}
             <Route path="/auth" element={<PublicRoute><AuthPage onLoginSuccess={handleLoginSuccess} /></PublicRoute>} />
             <Route path="/auth/callback" element={<AuthCallbackPage onLoginSuccess={handleLoginSuccess} />} />
-            <Route path="/" element={<LandingPage jobs={jobs} onNavigate={onNavigate} onOpenApply={openApplyModal} />} />
+            <Route
+              path="/"
+              element={
+                <LandingPage
+                  jobs={jobs}
+                  searchCriteria={searchCriteria}
+                  totalJobs={searchPagination.total || jobs.length}
+                  onSearch={(criteria) => {
+                    runJobSearch(criteria);
+                    onNavigate('explore');
+                  }}
+                  onNavigate={onNavigate}
+                  onSelectJob={openApplyModal}
+                  onApplyJob={openApplyModal}
+                  onOpenApply={openApplyModal}
+                />
+              }
+            />
 
             {/* Protected routes - Candidate */}
             <Route
@@ -528,6 +545,12 @@ export default function App() {
                     jobs={jobs}
                     applications={applications}
                     savedJobs={savedJobs}
+                    user={user}
+                    onUserUpdate={(updatedUser) => {
+                      setUser(updatedUser);
+                      localStorage.setItem('jobify_user', JSON.stringify(updatedUser));
+                    }}
+                    onSelectJob={openApplyModal}
                     onOpenApply={openApplyModal}
                     onNavigate={onNavigate}
                     fetchDashboardData={fetchDashboardData}
