@@ -1423,7 +1423,6 @@ export default function PostJobModal({ isOpen, onClose, onJobCreated, user, isAu
     if (stepIdx === 4) {
       if (!data.hiring_manager) nextErrors.hiring_manager = 'Hiring manager is required.';
       if (!data.recruiter_responsible) nextErrors.recruiter_responsible = 'Recruiter responsible is required.';
-      if (!data.application_deadline && !data.application_deadline_none) nextErrors.application_deadline = 'Application deadline is required (or check "No fixed deadline").';
       if (!data.number_of_vacancies || data.number_of_vacancies < 1) nextErrors.number_of_vacancies = 'Number of vacancies must be at least 1.';
     }
     if (stepIdx === 5) {
