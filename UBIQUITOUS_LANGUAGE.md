@@ -4,7 +4,9 @@
 > **Scope:** React frontend, FastAPI API, MongoDB documents
 > **Rule:** a term appears in this document only if the cited code uses it. If code and prose disagree, the code location in the last column wins until both are changed together.
 
-## 1. Core terms
+---
+
+## 1. Core Terms
 
 | Term                     | Definition                                                                                                                                                                                                                                                                                                                                | Aliases to avoid                                                 | Named in code at                                                                                                                                                                                                                               |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -39,7 +41,9 @@
 | **Audit Event**          | An immutable, timestamped log entry recording stage transitions, Scorecard submissions, notes, and task creation on an Application Record.                                                                                                                                                                                                | Log, status string                                               | `AuditEventResponse` — `backend/app/schemas/pipeline.py`; `_record_audit_event` `backend/app/api/v1/pipeline.py`                                                                                                                               |
 | **Conversation**         | A participant-scoped messaging thread between a Candidate and Recruiter, subject to rate limiting, persisted unread counts, and abuse reporting.                                                                                                                                                                                          | Chat, mock thread                                                | `ConversationResponse` — `backend/app/schemas/message.py`; routes `backend/app/api/v1/messages.py`                                                                                                                                             |
 
-## 2. Flagged ambiguities
+---
+
+## 2. Flagged Ambiguities
 
 The following words appear with more than one meaning in the repository or in conversation. Each row states which meaning wins and how to speak instead.
 
@@ -58,7 +62,9 @@ The following words appear with more than one meaning in the repository or in co
 | **Semantic Match / Portfolio Evidence** | **Semantic Match** ranks profile/requisition text similarity; **Portfolio Evidence** and **Micro-Tasks** store candidate-submitted links and challenge rubrics.                                                           | Treating a link or semantic score as proof of skill or merging them silently.                                                                                         | **Keep them separate.** Semantic Match is a ranking signal; Portfolio Evidence and Micro-Tasks are separate, permissioned evidence with explicit `signal_disclosure` (`backend/app/api/v1/verification.py`). |
 | **Scorecard / Evaluation**              | **Evaluation** is used in the application workflow (`evaluations` array); **Scorecard** is the append-only multi-reviewer competency assessment in the collaborative ATS pipeline.                                        | Using "review" or "notes" for structured competency ratings.                                                                                                          | **Scorecard** for multi-reviewer competency assessments (`backend/app/api/v1/pipeline.py`); **Evaluation** for single-application workflow assessments (`backend/app/api/v1/applications.py`).               |
 
-## 3. Language rules for this codebase
+---
+
+## 3. Language Rules for This Codebase
 
 1. Use **Requisition** in prose, tests, and UI copy; keep `Job*` only where renaming would break the API.
 2. Never write "status" without a qualifier. Write **Requisition Status** or **Pipeline Stage**.

@@ -56,9 +56,7 @@ flowchart LR
     API --> Jobs["Structured Requisitions & Lifecycle"]
     API --> Match["Semantic Matching (FastEmbed + Lexical Fallback)"]
     API --> Pipeline["Configurable ATS, Scorecards & Audit Trail"]
-    API --> Verify["Portfolio Evidence & Isolated Micro-Tasks"]
-    API --> Msg["Messaging, Rate Limits & Notifications"]
-    Auth & Jobs & Match & Pipeline & Verify & Msg --> DB[("MongoDB / Motor")]
+    Auth & Jobs & Match & Pipeline --> DB[("MongoDB / Motor")]
 ```
 
 ---
