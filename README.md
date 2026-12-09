@@ -1,5 +1,8 @@
 # Jobify 2.0 — AI-Augmented Executive Recruitment Platform
 
+Team Members : Anistina Dsouza [202512081]
+Maryam Shaikh [202512074]
+
 Jobify 2.0 is a full-stack recruitment workspace built with **React 19**, **FastAPI**, and **MongoDB**. Its core unit of work is a **structured requisition**: a recruiter defines the role, must-have and nice-to-have skills, screening questions, configurable interview stages, hiring team, compensation, location, and application deadline once. Those same structured fields power candidate search, semantic talent matching, application screening, and collaborative ATS pipelines.
 
 ---
@@ -245,3 +248,5 @@ Jobify/
 ├── TESTING.md               # Test traceability
 └── UBIQUITOUS_LANGUAGE.md   # Domain glossary
 ```
+
+Developed by Anistina Dsouza & Maryam Shaikh
